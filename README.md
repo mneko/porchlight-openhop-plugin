@@ -36,7 +36,8 @@ name in `#porchlight` and says why, like `#name (heard for the first time near S
 every porch recognises both forms.
 
 **Busiest channels:** hashtag channels ranked by the messages this repeater heard in the window (default 7 days),
-ties broken by how many different people posted. Posts by bots (`ignore_names`) and porches don't count, and
+ties broken by how many different people posted. Porchlight keeps the last 100 messages of each channel, so a
+channel with more than that in the window shows as `#name 100+` and ranks first (several of them: most people first). Posts by bots (`ignore_names`) and porches don't count, and
 automated channels (`auto_channels`) are added after the list, marked "(bots)". The owner picks how many to list
 (3 to 10) and the window on the porch page; a porch that has heard fewer channels lists what it has.
 

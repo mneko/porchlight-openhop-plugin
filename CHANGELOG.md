@@ -5,6 +5,9 @@
 - **The owner sets the busiest list on the porch page** ([#1](https://github.com/mutiny19/porchlight-openhop-plugin/issues/1)):
   how many channels to list (3 to 10, default 4) and over what window (a day to a week). 3 is the least an owner can
   pick; a porch that has heard fewer channels lists what it has.
+- **Busy channels show "100+".** A channel keeps its last 100 messages, so a channel with more than that in the
+  window used to show only the part still kept (and lose places to quieter channels). Now it shows `#name 100+` and
+  ranks above every channel with an exact count; channels at 100+ are ordered by how many people posted.
 - **Busiest is ranked over 7 days and "new" covers 3 days** (were 3 and 7). Installs that still have the old defaults
   saved (`top_hours` 72, `newest_days` 7) move to the new ones; a window the owner saves on the porch page is kept.
 - **Announcements say why** ([#2](https://github.com/mutiny19/porchlight-openhop-plugin/issues/2)):

@@ -140,3 +140,20 @@ def test_3_is_the_least_an_owner_can_set_not_how_many_must_show(tmp_path):
     s = sp.Speaker(tmp_path, FakePorch(), Store(), lambda: view)
     s.configure({"top_count": 1})
     assert s.n("top_count") == 3 and s.top_text() == "Busiest, 7 days: #only 1"
+
+
+def test_a_channel_with_more_messages_than_are_kept_shows_100_plus_and_ranks_first(tmp_path):
+    now = time.time()
+    def ch(name, n, people, spread_s, bots=0):
+        msgs = [{"t": now - i * spread_s / max(1, n + bots), "sender": f"p{i % people}", "text": "x"} for i in range(n)]
+        msgs += [{"t": now - 30, "sender": "Our Bot", "text": "x"}] * bots
+        return {"key": name, "name": name, "kind": "hashtag", "found_at": None, "last": now, "msgs": msgs[-100:]}
+    view = {"channels": [
+        ch("#test", 56, 9, 2.4 * sp.DAY, bots=44),   # 100 kept, all in the last 2.4 days: at least 100 this week
+        ch("#bot", 80, 3, 6 * sp.DAY),              # 80 of its 100 in the week: an exact count
+        ch("#chat", 100, 20, 3 * sp.DAY),           # full too, more people: first
+        ch("#quiet", 4, 2, sp.DAY)]}
+    view["channels"][1]["msgs"] += [{"t": now - 10 * sp.DAY, "sender": "old", "text": "x"}] * 20
+    s = sp.Speaker(tmp_path, FakePorch(), Store(), lambda: view)
+    s.configure({"ignore_names": ["Our Bot"]})
+    assert s.top_text() == "Busiest, 7 days: #chat 100+, #test 100+, #bot 80, #quiet 4"

@@ -453,10 +453,14 @@ class Speaker:
 
     def _rows(self) -> list:
         """(name, msgs in top_hours, buffer full, automated) for the busiest hashtag channels of the last top_hours, automated
-        ones (auto_channels) after them whatever their count."""
+        ones (auto_channels) after them whatever their count.
+        Only the last per_channel (100) messages of a channel are kept. When all of them fall inside the window the
+        channel had at least that many there, more than can be counted: it is "full", shown as "100+" and ranked above
+        every channel with an exact count; full channels are ordered by how many people posted."""
         view, now = self.view_fn() or {}, time.time()
         since = now - self.top_hours * 3600
         auto, rows = set(self.c("auto_channels", ["#wardriving"])), []
+        keep = self.kept()
         skip = {NODE_NAME.lower()} | {str(n).lower() for n in self.c("ignore_names", [])}  # bots don't make a channel busy
         for c in view.get("channels", []):
             name = (c.get("name") or "").lower()
@@ -466,13 +470,17 @@ class Speaker:
             recent = [m for m in msgs if (m.get("t") or 0) >= since and (m.get("sender") or "").lower() not in skip]
             if not recent:
                 continue
-            full = len(msgs) >= 100 and min(m.get("t") or 0 for m in msgs) >= since
-            senders = {m.get("sender") for m in recent if m.get("sender")}
-            rows.append((name in auto, -len(recent), -len(senders), name, full))
+            full = len(msgs) >= keep and min(m.get("t") or 0 for m in msgs) >= since
+            people = -len({m.get("sender") for m in recent if m.get("sender")})
+            rows.append((name in auto, not full, people if full else -len(recent), -len(recent) if full else people,
+                         name, full))
         rows.sort()
-        rows = [(name, -n, full, a) for a, n, _, name, full in rows]
+        rows = [(name, -n if not full else -m, full, a) for a, _, n, m, name, full in rows]
         top = self.n("top_count")
         return [r for r in rows if not r[3]][:top] + [r for r in rows if r[3]]
+
+    def kept(self) -> int:
+        return max(1, int(self.c("per_channel", 100)))
 
     def span(self) -> str:
         """The look-back window in words people read at a glance: '3 days', '12h' (plain wording)."""
@@ -482,7 +490,8 @@ class Speaker:
     def top_text(self) -> str:
         # "#echo 45" = messages in the window; automated channels are marked "(bots)" so nobody expects people there.
         # Every channel goes out: what doesn't fit continues in the next message.
-        items = [f"{n} (bots)" if a else f"{n} {c}" for n, c, full, a in self._rows()]
+        # A full channel had more messages in the window than are kept: "#test 100+".
+        items = [f"{n} (bots)" if a else f"{n} {self.kept()}+" if full else f"{n} {c}" for n, c, full, a in self._rows()]
         return f"Busiest, {self.span()}: " + ", ".join(items) if items else ""
 
     def welcome_text(self) -> str:
