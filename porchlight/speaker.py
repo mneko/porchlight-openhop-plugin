@@ -5,7 +5,10 @@
   names and any region scopes heard. `porchlight add #x`, `porchlight regions`, `porchlight 2 of 3` work too.
 - `help` (or `porchlight help`) says what Porchlight is, how to knock and how it learns names.
 - 1-3 bare #names in a message are names sent in: kept, tried at once, answered.
-- A channel that is news here (first heard, back after quiet_days, or just named and active) is announced "#name (Area)".
+- A channel that is news here (first heard, back after quiet_days, or just named and active) is announced with why:
+  "#name (heard for the first time near Area)" or "#name (heard again near Area after 9 days)". Older porches
+  announced "#name (Area)"; both forms are recognised, and the new one still matches the old pattern, so older
+  porches stay quiet for it too.
 - Several porches hear each other: the one nearest the asker answers first and the rest stay quiet once they hear an
   answer; announcements wait a random while and are dropped if another porch posted the same one. A visitor counts as
   welcomed once any porch answered them.
@@ -49,6 +52,14 @@ REGION_WORD_RE = re.compile(r"\b(regions?|scopes?)\b", re.I)
 SEP = " | "
 LABEL = len("9/9 ")
 NEW_REGION_DAYS = 14
+# Owner settings people can change on the porch page, and what any value is held to.
+LIMITS = {"top_count": (3, 10, 4), "top_hours": (6, 168, 168), "newest_days": (1, 14, 3)}
+# 0.11.x wrote its defaults into every install's settings, where nobody could change them from the page, so those
+# exact values mean "the default" and follow the new ones (a week for the busiest list, 3 days for new channels).
+# top_hours is on the porch page now: once the owner saves the page (answers_saved) their value is kept. newest_days
+# is not on the page, so 7 always means the old default.
+OLD_DEFAULTS = {"top_hours": 72, "newest_days": 7}
+PAGE_KEYS = {"top_hours"}
 
 
 class Speaker:
@@ -84,14 +95,26 @@ class Speaker:
         self.cfg = dict(cfg)
         tags = lambda v: ["#" + str(x).strip().lstrip("#").lower() for x in (v or []) if str(x).strip().lstrip("#")]
         self.cfg["auto_channels"] = tags(cfg.get("auto_channels", ["#wardriving"]))
+        for k, old in OLD_DEFAULTS.items():
+            if self.cfg.get(k) == old and not (k in PAGE_KEYS and cfg.get("answers_saved")):
+                self.cfg.pop(k)
 
     def c(self, key, default):
         v = self.cfg.get(key)
         return default if v is None or v == "" else v
 
+    def n(self, key: str) -> int:
+        """An owner number from LIMITS, held between its low and high whatever the settings say."""
+        lo, hi, default = LIMITS[key]
+        try:
+            v = int(float(self.c(key, default)))
+        except (TypeError, ValueError):
+            v = default
+        return max(lo, min(hi, v))
+
     @property
     def top_hours(self) -> int:
-        return int(self.c("top_hours", 72))  # top channels active in the last 72 h
+        return self.n("top_hours")  # top channels: active in the last week by default
 
     @property
     def area(self) -> str:
@@ -301,14 +324,15 @@ class Speaker:
                 return False
             return self._post(tagged if len(tagged.encode()) <= self.porch.budget() else part, sender)
 
-    def _post(self, text: str, sender: str = "", quiet: float = 5.0) -> bool:
+    def _post(self, text: str, sender: str = "", quiet: float = 5.0, still=None) -> bool:
         """One post, never resent: from here we can't tell whether a post got out (the relay that carried it is often
         out of our hearing), so a resend would mostly be airtime spent on a message people already have. Someone who
         missed an answer can knock again."""
         gen = getattr(self._tl, "gen", None)
-        if gen is None:
-            return self.porch.say(text, quiet_s=quiet, max_s=30.0)
-        return self.porch.say(text, quiet_s=quiet, max_s=30.0, gen=gen)
+        kw = {} if gen is None else {"gen": gen}
+        if still is not None:
+            kw["still"] = still
+        return self.porch.say(text, quiet_s=quiet, max_s=30.0, **kw)
 
     # ---- news (main thread, after each poll) ----
     def consider_news(self) -> None:
@@ -335,13 +359,30 @@ class Speaker:
                 continue
             if posted >= 3:
                 break
+            # Why it is news: back after a quiet spell, or never heard before (a first message, or a name just learned
+            # for a channel already on air: to people that is the first time too).
+            back = fresh_msg and len(times) > 1
+            why = ("back", (newest - times[1]) / DAY) if back else ("first", 0)
             self.pending.add(name)
             with self.lock:
                 self.st["announced"][name] = now
-            self._spawn(self._announce, name, now)
+            self._spawn(self._announce, name, now, why)
             posted += 1
 
-    def _announce(self, name: str, claimed: float) -> None:
+    def announce_text(self, name: str, why=("first", 0)) -> str:
+        """'#name (why near Area)'. Kept in the '#name (...)' shape older porches recognise as an announcement."""
+        kind, days = why if why else ("first", 0)
+        where = f"near {self.area}" if self.area else "here"
+        if kind == "back":
+            d = max(int(days), int(float(self.c("quiet_days", 7))))
+            text = f"{name} (heard again {where} after {d} days)"
+        else:
+            text = f"{name} (heard for the first time {where})"
+        if len(text.encode()) <= self.porch.budget():
+            return text
+        return f"{name} ({self.area})" if self.area else name  # a very long area name: the short form still fits
+
+    def _announce(self, name: str, claimed: float, why=("first", 0)) -> None:
         try:
             time.sleep(random.uniform(float(self.c("announce_delay_min", 10)), float(self.c("announce_delay_max", 90))))
             if self.heard_ann.get(name, 0) >= claimed:
@@ -351,7 +392,8 @@ class Speaker:
                 if getattr(self.porch, "posts_left", lambda: 1)() < 1:
                     log.info("speaker: %s not announced, the hourly cap is used up", name)
                     return
-                self._post(f"{name} ({self.area})" if self.area else name)
+                # Another porch may announce it while this one waits for quiet air: checked again right before sending.
+                self._post(self.announce_text(name, why), still=lambda: self.heard_ann.get(name, 0) < claimed)
         finally:
             self.pending.discard(name)
             self._save()
@@ -429,7 +471,7 @@ class Speaker:
             rows.append((name in auto, -len(recent), -len(senders), name, full))
         rows.sort()
         rows = [(name, -n, full, a) for a, n, _, name, full in rows]
-        top = int(self.c("top_count", 4))
+        top = self.n("top_count")
         return [r for r in rows if not r[3]][:top] + [r for r in rows if r[3]]
 
     def span(self) -> str:
@@ -452,7 +494,7 @@ class Speaker:
 
     def newest_text(self, count: int) -> str:
         view, now = self.view_fn() or {}, time.time()
-        days = float(self.c("newest_days", 7)) * DAY
+        days = self.n("newest_days") * DAY
         found = [(c["found_at"], c["name"]) for c in view.get("channels", [])
                  if c.get("kind") == "discovered" and c.get("found_at") and c.get("name") != CHANNEL
                  and now - c["found_at"] <= days and now - (c.get("last") or 0) <= days]

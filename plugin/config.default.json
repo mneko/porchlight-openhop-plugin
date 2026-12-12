@@ -27,9 +27,9 @@
   ],
   "ignore_names": [],
   "quiet_days": 7,
-  "newest_days": 7,
+  "newest_days": 3,
   "greet_days": 180,
   "max_posts_per_hour": 30,
   "top_count": 4,
-  "top_hours": 72
+  "top_hours": 168
 }

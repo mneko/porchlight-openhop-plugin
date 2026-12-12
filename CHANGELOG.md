@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.12.0
+
+- **The owner sets the busiest list on the porch page** ([#1](https://github.com/mutiny19/porchlight-openhop-plugin/issues/1)):
+  how many channels to list (3 to 10, default 4) and over what window (a day to a week). 3 is the least an owner can
+  pick; a porch that has heard fewer channels lists what it has.
+- **Busiest is ranked over 7 days and "new" covers 3 days** (were 3 and 7). Installs that still have the old defaults
+  saved (`top_hours` 72, `newest_days` 7) move to the new ones; a window the owner saves on the porch page is kept.
+- **Announcements say why** ([#2](https://github.com/mutiny19/porchlight-openhop-plugin/issues/2)):
+  `#name (heard for the first time near Area)` or `#name (heard again near Area after 9 days)` instead of
+  `#name (Area)`. The new text keeps the `#name (...)` shape, so porches on 0.11.x still recognise it and stay quiet.
+- **Fewer double announcements.** Two porches could announce the same channel seconds apart: the check for another
+  porch's announcement ran before the wait for quiet air. It now runs again right before sending, after one more look
+  at the packet log.
+- **Clearer instructions on the porch page** ([#3](https://github.com/mutiny19/porchlight-openhop-plugin/issues/3)):
+  what people can send in #porchlight and what the porch posts without a knock, plus a Save button for the area name
+  and the busiest-list settings. The on-air `help` answer is unchanged.
+
 ## 0.11.3
 
 Fix from the third catalogue review.

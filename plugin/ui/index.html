@@ -113,6 +113,13 @@ label.check input { margin-top: 4px; accent-color: var(--lamp); }
 .row-end .note { flex: 1; color: var(--ink-3); font-size: 13px; }
 .row-end .note.bad { color: var(--danger); }
 .btn.lit { border-color: var(--lamp); color: var(--lamp); }
+.howto { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 4px; font-size: 13.5px; color: var(--ink-2); }
+.howto b { color: var(--ink); }
+.answers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.answers label.field input, .answers label.field select { width: 100%; }
+label.field select { font: inherit; padding: 8px; border-radius: 8px; }
+.porch-note { margin: 0; min-height: 1.2em; color: var(--ink-3); font-size: 13px; text-align: right; }
+.porch-note.bad { color: var(--danger); }
 .steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 13.5px; color: var(--ink-2); }
 .steps li::before { content: "✓ "; color: var(--public); }
 .steps li.bad { color: var(--danger); }
@@ -160,21 +167,43 @@ label.check input { margin-top: 4px; accent-color: var(--lamp); }
   <form method="dialog" id="porch-form">
     <div>
       <h3>The porch</h3>
-      <p class="hint">When the porch is lit, Porchlight answers people who knock in #porchlight (they send <b>porchlight</b>)
-        with the channels heard here, and announces channels that are new here. It speaks only in #porchlight, as
-        "Porchlight", through its own companion on this repeater.</p>
+      <p class="hint">When the porch is lit, this repeater helps people find channels. It speaks only in
+        #porchlight, as "Porchlight", through its own companion here, and at most 30 times an hour. What people can do
+        in #porchlight:</p>
+      <ul class="howto">
+        <li>Send <b>porchlight</b> or <b>knock</b>: the busiest channels heard here and the newest ones. A first visit
+          gets a short welcome instead.</li>
+        <li>Send <b>#name</b> (up to 3 at once): adds a channel name; any porch that has heard that channel says so.</li>
+        <li>Send <b>porchlight regions</b> for the region scopes heard here, or <b>help</b> for a short guide.</li>
+      </ul>
+      <p class="hint">Without a knock, the porch only announces news: a channel heard for the first time here, or one
+        heard again after a quiet week, like "#name (heard for the first time near Springfield, IL)".</p>
     </div>
     <p class="porch-state" id="porch-state"></p>
     <ul class="steps" id="porch-steps"></ul>
     <label class="field">Area name
       <input id="p-area" spellcheck="false" placeholder="Looked up from the repeater's location">
-      <p class="hint">Said in every answer, like "Channels active near Springfield, IL". Leave empty to use the looked-up name.</p>
+      <p class="hint">Said in every answer, like "Welcome! Active near Springfield, IL". Leave empty to use the looked-up name.</p>
     </label>
+    <div class="answers">
+      <label class="field">Busiest channels to list
+        <input id="p-top-count" type="number" min="3" max="10" step="1" inputmode="numeric">
+        <span class="hint">3 to 10. Bot channels like #wardriving are added after these. A long list continues in a second message.</span>
+      </label>
+      <label class="field">Counted over
+        <select id="p-top-hours">
+          <option value="24">The last day</option><option value="48">2 days</option>
+          <option value="72">3 days</option><option value="168">A week</option>
+        </select>
+        <span class="hint">Busiest = most messages in this window, not counting bots.</span>
+      </label>
+    </div>
+    <p class="porch-note" id="porch-note" role="status"></p>
     <div class="row-end">
-      <span class="note" id="porch-note"></span>
       <button class="btn" value="cancel" type="submit" formnovalidate>Close</button>
       <button class="btn" id="porch-remove" type="button" title="Turn off and delete Porchlight's companion from openHop (do this before uninstalling)">Remove</button>
       <button class="btn" id="porch-off" type="button">Turn off</button>
+      <button class="btn" id="porch-save" type="button" title="Save the area name and answer settings without lighting or turning off">Save</button>
       <button class="btn primary" id="porch-light" type="button">Light the porch</button>
     </div>
   </form>
@@ -598,6 +627,30 @@ label.check input { margin-top: 4px; accent-color: var(--lamp); }
     $("p-area").placeholder = p.auto_area ? `Looked up: ${p.auto_area}` : "Looked up from the repeater's location";
   }
   let pendingRequest = null;
+  const clamp = (v, lo, hi, d) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
+  function porchFields() {
+    return { area: $("p-area").value.trim(),
+      top_count: clamp($("p-top-count").value, 3, 10, 4), top_hours: clamp($("p-top-hours").value, 6, 168, 168), answers_saved: true };
+  }
+  function fillPorchFields(cur) {
+    $("p-area").value = cur.area || "";
+    $("p-top-count").value = clamp(cur.top_count, 3, 10, 4);
+    const h = String(!cur.answers_saved && Number(cur.top_hours) === 72 ? 168 : clamp(cur.top_hours, 6, 168, 168));
+    if (![...$("p-top-hours").options].some((o) => o.value === h)) $("p-top-hours").append(new Option(`${h} hours`, h));
+    $("p-top-hours").value = h;
+  }
+  $("porch-save").onclick = async () => {
+    const note = $("porch-note"); note.classList.remove("bad"); note.textContent = "";
+    try {
+      const next = { ...(await readSettings()), ...porchFields() };
+      await saveSettings(next); fillPorchFields(next);  // show what was saved (a count below 3 is saved as 3)
+      note.textContent = "Saved. Used from the next answer on.";
+    }
+    catch (e) {
+      if (e.signin) { $("porch").close(); showSignedOut(); return; }
+      note.textContent = `Not saved: ${e.message}`; note.classList.add("bad");
+    }
+  };
   async function porchRequest(action) {
     const note = $("porch-note"); note.classList.remove("bad"); note.textContent = "";
     try {
@@ -605,7 +658,7 @@ label.check input { margin-top: 4px; accent-color: var(--lamp); }
       if (action === "light" && !cur.api_token) { note.textContent = "Connecting to openHop…"; cur = await connect(cur); }
       const id = String(Date.now());
       pendingRequest = { id, action };
-      await saveSettings({ ...cur, area: $("p-area").value.trim(), light_request: { id, action } });
+      await saveSettings({ ...cur, ...porchFields(), light_request: { id, action } });
       note.textContent = { light: "Lighting… this takes a few seconds", off: "Turning off…", remove: "Removing the companion…" }[action];
       if (action === "remove") await finishRemove(id, note);
     } catch (e) {
@@ -617,7 +670,7 @@ label.check input { margin-top: 4px; accent-color: var(--lamp); }
     if (!validToken()) { showSignedOut(); return; }
     try {
       const cur = await readSettings();
-      $("p-area").value = cur.area || "";
+      fillPorchFields(cur);
       $("porch-note").textContent = "";
       $("porch").showModal(); renderPorch();
     } catch (e) { setStatus(e.signin ? "Not signed in" : `Can't load settings: ${e.message}`, true); }

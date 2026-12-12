@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "porchlight-openhop-plugin"
-version = "0.11.3"
+version = "0.12.0"
 description = "Porchlight: every MeshCore channel an openHop repeater hears, and a porch light in #porchlight that tells visitors which channels are active nearby."
 readme = "README.md"
 license = "GPL-3.0-only"

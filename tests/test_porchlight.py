@@ -92,7 +92,7 @@ def test_first_knock_gets_one_welcome_then_the_list(speaker):
     assert all(fits(x) for x in out)
     speaker.knocked.clear()
     out = hear(speaker, "Visitor", "#porchlight")
-    assert out and "Busiest, 3 days: #test 40" in out[0] and all(fits(x) for x in out)
+    assert out and "Busiest, 7 days: #test 40" in out[0] and all(fits(x) for x in out)
 
 
 def test_help_does_not_use_up_the_welcome(speaker):

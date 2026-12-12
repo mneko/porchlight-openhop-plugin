@@ -22,7 +22,7 @@ read.
 
 | Send | Porchlight answers |
 |---|---|
-| `porchlight` (or `porch light`, `#porchlight`, `knock`, `knock knock`) | First time: one welcome message with the active channels. After that: the busiest channels, the newest names found and any region scopes heard. |
+| `porchlight` (or `porch light`, `#porchlight`, `knock`, `knock knock`) | First time: one welcome message with the active channels. After that: the busiest channels of the last 7 days, the channels new in the last 3 days and any region scopes heard. |
 | `help` | What Porchlight is, how to ask, and how to add a channel name. |
 | `#name` (1 to 3 names) | Adds hashtag channel names. Every porch that has heard the channel says so; if none has, the nearest confirms the name was added. |
 | `porchlight regions` | Region scopes heard in the last 72 hours. |
@@ -31,13 +31,20 @@ read.
 Porchlight never answers someone who hasn't asked, and it only ever posts in `#porchlight`.
 
 When a hashtag channel is new here (heard for the first time, or back after a week of silence), Porchlight posts its
-name in `#porchlight`, like `#name (Springfield, IL)`.
+name in `#porchlight` and says why, like `#name (heard for the first time near Springfield, IL)` or
+`#name (heard again near Springfield, IL after 9 days)`. Porches before 0.12.0 posted `#name (Springfield, IL)`;
+every porch recognises both forms.
+
+**Busiest channels:** hashtag channels ranked by the messages this repeater heard in the window (default 7 days),
+ties broken by how many different people posted. Posts by bots (`ignore_names`) and porches don't count, and
+automated channels (`auto_channels`) are added after the list, marked "(bots)". The owner picks how many to list
+(3 to 10) and the window on the porch page; a porch that has heard fewer channels lists what it has.
 
 ## Several porches
 
 Every install is called **Porchlight** and says its area in the text. When several hear the same request, the one
 nearest the asker answers first; the others hear that answer and stay quiet. Announcements wait a random moment and are
-skipped if another porch already posted the same one. Anyone answered by any porch counts as welcomed by all of them.
+skipped if another porch already posted the same one, checked again just before sending. Anyone answered by any porch counts as welcomed by all of them.
 
 Porches also learn from each other. Any `#name` in a message Porchlight can read, including another porch's post,
 becomes a name it tries. So a channel found by one porch can soon be named by the others. Sharing a name shares nothing
@@ -144,7 +151,8 @@ Everything is under **Channels and keys** and **Light the porch** on the plugin 
 | `ignore_names` | none | Other bots whose posts shouldn't make a channel look busy |
 | `api_base` | found by itself | Where openHop's API is. Empty = read `http.port` (and `http.host`) from openHop's config; set it only if that fails |
 | `max_posts_per_hour` | 30 | Hard cap on transmissions, kept across restarts |
-| `top_count`, `top_hours` | 4, 72 | How many of the busiest channels to list, over how many hours |
+| `top_count`, `top_hours` | 4, 168 | How many of the busiest channels to list (3 to 10), over how many hours (6 to 168). On the porch page |
+| `newest_days` | 3 | How far back "New in 3 days" looks (1 to 14) |
 
 ## Channel names
 

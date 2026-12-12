@@ -347,10 +347,12 @@ class Porch:
                 return
             time.sleep(1)
 
-    def say(self, text: str, quiet_s: float = 5.0, max_s: float = 20.0, gen: int | None = None) -> bool:
+    def say(self, text: str, quiet_s: float = 5.0, max_s: float = 20.0, gen: int | None = None, still=None) -> bool:
         """Post text in #porchlight, and only there. One post at a time, rate-capped, guard checked right before.
         gen: the dark_gen the caller started under (an answer passes the one from when it was asked); a Turn off since
-        then cancels the post, including one that was already inside the guard's slow channel read."""
+        then cancels the post, including one that was already inside the guard's slow channel read.
+        still: for posts another porch may make first (announcements): after the quiet wait, give the packet log one
+        more pass to show what was just heard, then post only if still() is true."""
         gen = self.dark_gen if gen is None else gen
         text = text.strip()
         if not text:
@@ -369,6 +371,13 @@ class Porch:
                 log.info("porch: turned off since this was asked, dropping %r", text[:40])
                 return False
             self.quiet_air(quiet_s, max_s)
+            if still is not None:
+                # what quiet_air just heard may be another porch's post: it reaches the speaker on the next poll
+                time.sleep(float(self.cfg.get("settle_s", float(self.cfg.get("poll_seconds", 5)) + 2)))
+                self.quiet_air(quiet_s, max_s)
+                if not still():
+                    log.info("porch: %r no longer needed, dropping it", text[:40])
+                    return False
             if not self.check():
                 return False
             with self.gate:
