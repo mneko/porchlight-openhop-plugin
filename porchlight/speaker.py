@@ -41,7 +41,9 @@ PART_RE = re.compile(r"(\d{1,2})\s*(?:of|/)\s*(\d{1,2})", re.I)
 # "@[who] Welcome!/Top channels/...", an answer to names sent in "@[who] #x added to/is already on Porchlight ...".
 OTHER_ANNOUNCE_RE = re.compile(r"^(#[a-z0-9][a-z0-9_-]{0,40})\s*\(.*\)\s*$", re.I)
 OTHER_REPLY_RE = re.compile(r"^@\[(.+?)\]\s+(?:\d+/\d+ )?(?:Welcome|Busiest|No hashtag channel traffic|Top regions|No region-scoped)", re.I)
-OTHER_ADD_RE = re.compile(r"^@\[(.+?)\]\s+(?:\d+/\d+ )?#\S+ (?:added to|is already on) Porchlight", re.I)
+# another porch's answer to names sent in: "#x added to / is already on Porchlight" (one name, every version) or
+# "Added to / Already on Porchlight Area: #a, #b" (several names, 0.13.0 on)
+OTHER_ADD_RE = re.compile(r"^@\[(.+?)\]\s+(?:\d+/\d+ )?(?:#\S+ (?:added to|is already on)|Added to|Already on) Porchlight", re.I)
 # A follow-up part ("2/3 ..."): only the first part of an answer carries @[who], so this is what the rest look like.
 PART_RE_OUT = re.compile(r"^\d{1,2}/\d{1,2} ")
 OTHER_HELP_RE = re.compile(r"^@\[(.+?)\]\s+(?:\d+/\d+ )?Porchlight shows", re.I)
@@ -477,20 +479,25 @@ class Speaker:
 
     def results_segments(self, results: list) -> list:
         where = f"Porchlight {self.area}" if self.area else "Porchlight"
-        # Names with the same result share one sentence, so up to 3 names fit the per-answer post cap even with a long
-        # sender and area ("#a, #b added to Porchlight Area"); one name reads as it always has.
+        # One name reads as it always has, which every porch version recognises. Several names with the same result
+        # share one sentence that starts with what happened ("Added to Porchlight Area: #a, #b"), so up to 3 names fit
+        # the per-answer post cap and the first post always carries the words other porches look for (OTHER_ADD_RE).
         named = [r for r in results if r.get("result") == "named"]
         known = [r.get("name") for r in results if r.get("result") == "known"]
         saved = [r.get("name") for r in results if r.get("result") == "saved"]
         out = []
         if len(named) == 1:
-            out.append(f"{named[0].get('name')} added to {where}, found {named[0].get('total', 0)} msgs here!")
+            out.append(f"{named[0].get('name')} added to {where}, {named[0].get('total', 0)} msgs here")
         elif named:
-            out.append(", ".join(f"{r.get('name')} ({r.get('total', 0)} msgs here)" for r in named) + f" added to {where}")
-        if known:
-            out.append(f"{', '.join(known)} {'is' if len(known) == 1 else 'are'} already on {where}")
-        if saved:
-            out.append(f"{', '.join(saved)} added to {where}")
+            out.append(f"Added to {where}: " + ", ".join(f"{r.get('name')} ({r.get('total', 0)} msgs here)" for r in named))
+        if len(known) == 1:
+            out.append(f"{known[0]} is already on {where}")
+        elif known:
+            out.append(f"Already on {where}: " + ", ".join(known))
+        if len(saved) == 1:
+            out.append(f"{saved[0]} added to {where}")
+        elif saved:
+            out.append(f"Added to {where}: " + ", ".join(saved))
         return out
 
     def _rows(self) -> list:
@@ -589,10 +596,16 @@ class Speaker:
             parts = fill(segs, b1, b2, sep)
             if len(parts) < 10:
                 break
-        if most is not None and len(parts) > most:
+        cut = most is not None and len(parts) > most
+        if cut:
             log.info("speaker: an answer needs %d posts, sending the first %d (max_parts_per_answer)", len(parts), most)
             parts = parts[:most]
         room = b1 if len(parts) == 1 else b2
+        if cut:  # end cleanly where the list was cut, with an ellipsis to say there was more
+            parts[-1] = parts[-1].rstrip(" ,;|")
+            if len((parts[-1] + " \u2026").encode()) <= room:
+                parts[-1] += " \u2026"
+            hint = ""  # the room at the end is the list's, not the how-to line's
         if hint and len((parts[-1] + SEP + hint).encode()) <= room:
             parts[-1] += SEP + hint
         n = len(parts)

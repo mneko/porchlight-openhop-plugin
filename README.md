@@ -120,6 +120,9 @@ porch again before that works (Porchlight picks another port and key), and resta
 
 ## Safety: what it sends, and to where
 
+[docs/MESSAGES.md](docs/MESSAGES.md) shows every message Porchlight can send, typical and longest, with its trigger
+and size, generated from the code.
+
 - **Radio.** It only posts in `#porchlight` and never sends DMs. The channel is fixed in the code, not a setting.
   Before every post, Porchlight reads the key in its companion's channel slot. If anything changed it, Porchlight goes
   dark until its owner lights it again. It transmits at most `max_posts_per_hour` (30) times an hour, counting

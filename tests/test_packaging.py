@@ -73,3 +73,15 @@ def test_page_keeps_the_token_until_the_remove_really_worked():
     page = (ROOT / "plugin" / "ui" / "index.html").read_text()
     fn = page[page.index("async function finishRemove"):]
     assert fn.index("if (!done) throw") < fn.index("revokeOwnToken") and fn.index("if (failed) throw") < fn.index("revokeOwnToken")
+
+
+def test_the_message_catalogue_is_current(monkeypatch):
+    # docs/MESSAGES.md lists every message Porchlight can send, rendered by its own code; regenerate it with
+    # python tools/messages.py > docs/MESSAGES.md after changing any text, limit or default
+    import importlib.util
+    import time as _time
+    spec = importlib.util.spec_from_file_location("messages", ROOT / "tools" / "messages.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    monkeypatch.setattr(_time, "time", lambda: mod.NOW)
+    assert mod.render() == (ROOT / "docs" / "MESSAGES.md").read_text()

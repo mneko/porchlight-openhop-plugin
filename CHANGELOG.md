@@ -33,6 +33,10 @@ until their owner turns them on.
   every repeater relays, so nobody on a mesh without scopes is left out. Use it with care: a scope can keep answers
   from newcomers and travellers who don't know the local scopes yet, the people Porchlight is for. Porchlight's
   `porchlight regions` answer shares the scopes it hears, which helps people learn them.
+- **Every message Porchlight can send** is listed in [docs/MESSAGES.md](docs/MESSAGES.md), typical and longest, with
+  its trigger and size, generated from the code (a test keeps it current). An answer cut short by the post cap now
+  ends with an ellipsis instead of a stray comma, and a channel heard here is confirmed in one post
+  (`#name added to Porchlight Area, 23 msgs here`). Several names sent at once share one sentence.
 - **What's new on the porch page.** The header shows the installed version; it opens these notes, and is marked
   after an update until read.
 

@@ -372,3 +372,54 @@ def test_owner_choices_round_trip_through_the_form():
 def test_out_of_range_announcement_pace_is_held_to_its_bounds():
     s = form({"announce_per_hour": 99, "announce_per_day": 0})["saved"]
     assert (s["announce_per_hour"], s["announce_per_day"]) == (4, 1)
+
+
+# ---- names answers: other porches must recognise every form, or they answer the same visitor again ----
+
+@pytest.mark.parametrize("results", [
+    [{"name": "#a", "result": "named", "total": 12}],
+    [{"name": "#a", "result": "known"}],
+    [{"name": "#a", "result": "saved"}],
+    [{"name": "#first-long-name", "result": "named", "total": 12}, {"name": "#second-long-name", "result": "named", "total": 3}],
+    [{"name": "#first-long-name", "result": "saved"}, {"name": "#second-long-name", "result": "saved"},
+     {"name": "#third-long-name", "result": "saved"}],
+    [{"name": "#a", "result": "known"}, {"name": "#b", "result": "known"}],
+    [{"name": "#a", "result": "saved"}, {"name": "#b", "result": "known"}],
+])
+def test_another_porch_recognises_every_names_answer(tmp_path, results):
+    s = make(tmp_path)
+    s.porch.area = "Rancho Santa Margarita, CA"
+    who = "N" * 31
+    parts = s.pack(s.results_segments(results), s.porch.budget(f"@[{who}] "), s.porch.budget(), sep="; ",
+                   most=s.n("max_parts_per_answer"))
+    first = f"@[{who}] {parts[0]}"
+    m = sp.OTHER_ADD_RE.match(first)
+    assert m and m.group(1) == who, first
+    assert all(r["name"] in " ".join(parts) for r in results)  # every name answered within the cap
+
+
+def test_one_name_reads_as_before_so_older_porches_recognise_it(tmp_path):
+    s = make(tmp_path)
+    assert s.results_segments([{"name": "#a", "result": "saved"}]) == ["#a added to Porchlight Springfield, IL"]
+    assert s.results_segments([{"name": "#a", "result": "known"}]) == ["#a is already on Porchlight Springfield, IL"]
+
+
+# ---- a cut answer ends cleanly ----
+
+def test_a_cut_answer_ends_with_an_ellipsis_not_a_comma(tmp_path):
+    from test_porchlight import MANY
+    s = make(tmp_path, top_count=8)
+    s.view_fn = lambda: MANY
+    who = "N" * 31
+    parts = s.pack([s.top_text(), s.newest_text(4)], s.porch.budget(f"@[{who}] "), s.porch.budget(),
+                   hint=s.short_hint(), most=s.n("max_parts_per_answer"))
+    assert len(parts) == 3 and parts[-1].endswith(" \u2026") and not parts[-1].rstrip(" \u2026").endswith(",")
+    assert all(len(p.encode()) <= s.porch.budget() for p in parts)
+
+
+def test_a_channel_heard_here_is_confirmed_in_one_post(tmp_path):
+    s = make(tmp_path)
+    parts = s.pack(s.results_segments([{"name": "#tornadowatch", "result": "named", "total": 23}]),
+                   s.porch.budget("@[Visitor] "), s.porch.budget(), sep="; ", most=3)
+    assert parts == ["#tornadowatch added to Porchlight Springfield, IL, 23 msgs here"]
+    assert sp.OTHER_ADD_RE.match("@[Visitor] " + parts[0])
