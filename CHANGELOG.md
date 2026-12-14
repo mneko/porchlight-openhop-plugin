@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.12.1
+
+Fixes from the openHop catalogue review of 0.12.0, and two airtime safeguards the catalogue asked for.
+
+- **Turn off stays off.** A Save that finished after Turn off could light the porch again: it wrote back the Light
+  request it had read earlier. The porch now acts only on a request newer than the last one it handled, so it stays
+  dark until its owner presses Light the porch again, even after a restart.
+- **Bots no longer decide the busiest list.** Posts from senders in `ignore_names` and from porches already didn't
+  count toward a channel's number, but they still decided which channels showed "100+" and ranked first. A channel
+  of mostly bot posts could push a busy people channel off the list. Now "100+" means 100 people's posts inside the
+  window, and every other channel is ranked by people's posts only.
+- **Answers stay near: up to 4 hops by default.** Porchlight answers knocks and names only from people within 4
+  repeater hops. Owners can lower it (0 = only people heard directly) or raise it to 8 on the porch page, for meshes
+  where repeaters sit close together and 8 hops is still the neighbourhood. A knock whose path openHop couldn't
+  record gets no answer.
+- **Announcements have their own cap: 2 an hour, 6 a day.** Channels heard for the first time, or again after a quiet
+  spell, are still announced (a `#tornadowatch` that suddenly appears is worth hearing about), but a new porch
+  learning its area can't fill #porchlight with them. The cap survives a restart and sits inside the hourly limit on
+  all posts (30). Owners can turn announcements off on the porch page.
+- **What's new on the porch page.** The header shows the installed version; it opens these notes, and is marked
+  after an update until read.
+
 ## 0.12.0
 
 - **The owner sets the busiest list on the porch page** ([#1](https://github.com/mutiny19/porchlight-openhop-plugin/issues/1)):

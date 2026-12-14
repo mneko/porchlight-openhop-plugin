@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "porchlight-openhop-plugin"
-version = "0.12.0"
+version = "0.12.1"
 description = "Porchlight: every MeshCore channel an openHop repeater hears, and a porch light in #porchlight that tells visitors which channels are active nearby."
 readme = "README.md"
 license = "GPL-3.0-only"
@@ -23,6 +23,10 @@ test = ["pytest>=7"]
 
 [tool.setuptools]
 packages = ["porchlight"]
+
+# the release notes travel with the code, so the porch page can show "What's new" for the installed version
+[tool.setuptools.package-data]
+porchlight = ["CHANGELOG.md"]
 
 # openHop reads the manifest, default settings and page from <dist>.data/data/share/openhop/plugins/<plugin id>/
 [tool.setuptools.data-files]

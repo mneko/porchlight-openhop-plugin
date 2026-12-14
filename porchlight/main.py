@@ -16,6 +16,7 @@ import urllib.request
 from pathlib import Path
 
 from . import sources
+from . import notes
 from .core import Store
 from .porch import CHANNEL, Api, Porch
 from .regions import Regions
@@ -68,8 +69,21 @@ def resolve_api_base(cfg: dict, paths=OPENHOP_CONFIGS) -> str:
     return f"http://{host}:{port}"
 
 
+
+def newer_request(rid: str, last) -> bool:
+    """True if request id rid came after last. The page makes ids from the clock (and always above the last one it
+    saw), so they compare as numbers; an id that isn't a number counts as new whenever it differs, as before 0.12.1."""
+    last = str(last or "")
+    if rid == last:
+        return False
+    try:
+        return int(rid) > int(last)
+    except ValueError:
+        return True
+
 class Watcher:
     def __init__(self, data_dir: Path):
+        self.release = notes.view()  # this version's release notes, shown on the page under "What's new"
         self.data = data_dir
         self.cfg_path = data_dir / "config.json"
         self.state_path = data_dir / "state.json"
@@ -184,7 +198,8 @@ class Watcher:
             self.last_runtime_write = now
             view = {**self.store.view(now), "status": self.status, "per_channel": self.store.per_channel,
                     "sources": self._sources_view(), "submissions": self.results, "regions": self.regions.view(),
-                    "porch": self.porch.view(), "update": self.updater.view(), "api_base": self.api_base}
+                    "porch": self.porch.view(), "update": self.updater.view(), "api_base": self.api_base,
+                    "release": self.release}
             self._atomic_write(self.runtime_path, view)
             self.latest = view
             self.store.dirty = False
@@ -328,7 +343,9 @@ class Watcher:
         settings."""
         req = self.cfg.get("light_request") or {}
         rid = str(req.get("id") or "")
-        if not rid or rid == self.porch.s.get("request_id") or self._lighting:
+        # Only a newer request acts. A Save that finishes late writes back the request it read before a Turn off;
+        # that older id must not light the porch again (catalogue review of 0.12.0).
+        if not rid or not newer_request(rid, self.porch.s.get("request_id")) or self._lighting:
             if self.porch.lit and time.time() - self.porch.last_check > 300:
                 was = self.porch.lit
                 self.porch.check()  # someone may have changed the channel slot: go dark if so

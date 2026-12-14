@@ -31,5 +31,9 @@
   "greet_days": 180,
   "max_posts_per_hour": 30,
   "top_count": 4,
-  "top_hours": 168
+  "top_hours": 168,
+  "max_reply_hops": 4,
+  "announce": true,
+  "announce_per_hour": 2,
+  "announce_per_day": 6
 }

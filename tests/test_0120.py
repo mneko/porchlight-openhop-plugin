@@ -74,7 +74,7 @@ def news_speaker(tmp_path, monkeypatch, **cfg):
 
 
 def test_news_is_first_heard_or_back_after_quiet_and_ordinary_chat_is_not(tmp_path, monkeypatch):
-    s, spawned = news_speaker(tmp_path, monkeypatch)
+    s, spawned = news_speaker(tmp_path, monkeypatch, announce_per_hour=4)  # this test is about what is news, not the cap
     s.consider_news()
     assert sorted(spawned) == [("#back", "back"), ("#first", "first"), ("#named", "first")]
 
@@ -149,11 +149,12 @@ def test_a_channel_with_more_messages_than_are_kept_shows_100_plus_and_ranks_fir
         msgs += [{"t": now - 30, "sender": "Our Bot", "text": "x"}] * bots
         return {"key": name, "name": name, "kind": "hashtag", "found_at": None, "last": now, "msgs": msgs[-100:]}
     view = {"channels": [
-        ch("#test", 56, 9, 2.4 * sp.DAY, bots=44),   # 100 kept, all in the last 2.4 days: at least 100 this week
+        ch("#test", 56, 9, 2.4 * sp.DAY, bots=44),   # 100 kept but 44 are a bot's: 56 people's posts, an exact count
         ch("#bot", 80, 3, 6 * sp.DAY),              # 80 of its 100 in the week: an exact count
         ch("#chat", 100, 20, 3 * sp.DAY),           # full too, more people: first
         ch("#quiet", 4, 2, sp.DAY)]}
     view["channels"][1]["msgs"] += [{"t": now - 10 * sp.DAY, "sender": "old", "text": "x"}] * 20
     s = sp.Speaker(tmp_path, FakePorch(), Store(), lambda: view)
     s.configure({"ignore_names": ["Our Bot"]})
-    assert s.top_text() == "Busiest, 7 days: #chat 100+, #test 100+, #bot 80, #quiet 4"
+    # bot posts decide neither the count nor the 100+ (README; catalogue review of 0.12.0, fixed in 0.12.1)
+    assert s.top_text() == "Busiest, 7 days: #chat 100+, #bot 80, #test 56, #quiet 4"

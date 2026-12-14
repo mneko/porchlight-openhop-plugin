@@ -53,7 +53,13 @@ SEP = " | "
 LABEL = len("9/9 ")
 NEW_REGION_DAYS = 14
 # Owner settings people can change on the porch page, and what any value is held to.
-LIMITS = {"top_count": (3, 10, 4), "top_hours": (6, 168, 168), "newest_days": (1, 14, 3)}
+LIMITS = {"top_count": (3, 10, 4), "top_hours": (6, 168, 168), "newest_days": (1, 14, 3),
+          # answer only knocks heard within this many repeater hops; owners may lower it, or raise it to 8 for a
+          # dense mesh where 8 hops is still the neighbourhood
+          "max_reply_hops": (0, 8, 4),
+          # announcements of news (a channel heard for the first time, or again after quiet_days) have their own cap,
+          # well inside max_posts_per_hour: a new porch learning its area can't fill #porchlight with them
+          "announce_per_hour": (0, 4, 2), "announce_per_day": (0, 12, 6)}
 # 0.11.x wrote its defaults into every install's settings, where nobody could change them from the page, so those
 # exact values mean "the default" and follow the new ones (a week for the busiest list, 3 days for new channels).
 # top_hours is on the porch page now: once the owner saves the page (answers_saved) their value is kept. newest_days
@@ -150,7 +156,12 @@ class Speaker:
             return  # dark, or old traffic from the backfill: never answer it
         if sender.lower() == NODE_NAME.lower() or sender.lower() in {n.lower() for n in self.c("ignore_names", [])}:
             return  # other porches and bots don't knock
-        hops = m.get("hops") or 0
+        hops = m.get("hops")  # 0 = heard straight from the sender, no repeater in between
+        if hops is None or hops > self.n("max_reply_hops"):
+            # too far away, or a path openHop couldn't record: someone nearer (or a nearer porch) can answer
+            log.info("speaker: %s is %s hops away, past the %d-hop reply limit", sender[:40],
+                     "an unknown number of" if hops is None else hops, self.n("max_reply_hops"))
+            return
         body = re.sub(r"^@\[porchlight\]\s*", "", text, flags=re.I)  # a reply to us ("@[Porchlight] porchlight") counts
         if self.looks_like_a_porch(body):
             return  # talking to someone else, or a porch under another name: porches never answer each other
@@ -335,8 +346,16 @@ class Speaker:
         return self.porch.say(text, quiet_s=quiet, max_s=30.0, **kw)
 
     # ---- news (main thread, after each poll) ----
+    def announce_left(self, waiting: bool = True) -> int:
+        """How many more announcements the announcement caps allow now; waiting ones count unless waiting=False."""
+        now = time.time()
+        sent = [t for t in self.st.get("ann_sent", []) if now - t < DAY]
+        hour = sum(1 for t in sent if now - t < 3600)
+        left = min(self.n("announce_per_hour") - hour, self.n("announce_per_day") - len(sent))
+        return left - (len(self.pending) if waiting else 0)
+
     def consider_news(self) -> None:
-        if not self.porch.lit:
+        if not self.porch.lit or not self.c("announce", True):
             return
         now, fresh = time.time(), 3600
         quiet, auto = float(self.c("quiet_days", 7)) * DAY, set(self.c("auto_channels", ["#wardriving"]))
@@ -357,7 +376,7 @@ class Speaker:
             fresh_name = c.found_at and c.found_at >= warm and now - c.found_at <= fresh and now - newest <= DAY
             if not (fresh_msg or fresh_name) or newest < self.st["announced"].get(name, 0) + DAY or name in self.pending:
                 continue
-            if posted >= 3:
+            if posted >= 3 or self.announce_left() < 1:
                 break
             # Why it is news: back after a quiet spell, or never heard before (a first message, or a name just learned
             # for a channel already on air: to people that is the first time too).
@@ -392,8 +411,14 @@ class Speaker:
                 if getattr(self.porch, "posts_left", lambda: 1)() < 1:
                     log.info("speaker: %s not announced, the hourly cap is used up", name)
                     return
+                if not self.c("announce", True) or self.announce_left(waiting=False) < 1:
+                    log.info("speaker: %s not announced, announcements are off or their cap is used up", name)
+                    return
                 # Another porch may announce it while this one waits for quiet air: checked again right before sending.
-                self._post(self.announce_text(name, why), still=lambda: self.heard_ann.get(name, 0) < claimed)
+                if self._post(self.announce_text(name, why), still=lambda: self.heard_ann.get(name, 0) < claimed):
+                    with self.lock:
+                        now = time.time()
+                        self.st["ann_sent"] = [t for t in self.st.get("ann_sent", []) if now - t < DAY] + [now]
         finally:
             self.pending.discard(name)
             self._save()
@@ -470,7 +495,9 @@ class Speaker:
             recent = [m for m in msgs if (m.get("t") or 0) >= since and (m.get("sender") or "").lower() not in skip]
             if not recent:
                 continue
-            full = len(msgs) >= keep and min(m.get("t") or 0 for m in msgs) >= since
+            # full = every kept message is a person's and inside the window; posts from bots and porches decide
+            # neither the count nor the 100+ (catalogue review of 0.12.0)
+            full = len(recent) >= keep
             people = -len({m.get("sender") for m in recent if m.get("sender")})
             rows.append((name in auto, not full, people if full else -len(recent), -len(recent) if full else people,
                          name, full))

@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "porchlight",
   "name": "Porchlight",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "description": "Porchlight: every channel this repeater hears, hashtag channel discovery, and a porch light in #porchlight that tells visitors which channels are active nearby.",
   "runtime": {
     "type": "python",
@@ -46,7 +46,11 @@
       "greet_days": 180,
       "max_posts_per_hour": 30,
       "top_count": 4,
-      "top_hours": 168
+      "top_hours": 168,
+      "max_reply_hops": 4,
+      "announce": true,
+      "announce_per_hour": 2,
+      "announce_per_day": 6
     }
   }
 }

@@ -113,6 +113,11 @@ label.check input { margin-top: 4px; accent-color: var(--lamp); }
 .row-end .note { flex: 1; color: var(--ink-3); font-size: 13px; }
 .row-end .note.bad { color: var(--danger); }
 .btn.lit { border-color: var(--lamp); color: var(--lamp); }
+#whats-new.unread::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 7px; border-radius: 50%; background: var(--lamp); vertical-align: middle; }
+.notes { max-height: 60vh; overflow: auto; line-height: 1.5; }
+.notes ul { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
+.notes p { margin: 0 0 10px; }
+.notes code { font-size: 0.92em; }
 .howto { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 4px; font-size: 13.5px; color: var(--ink-2); }
 .howto b { color: var(--ink); }
 .answers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -153,6 +158,7 @@ label.field select { font: inherit; padding: 8px; border-radius: 8px; }
   <header>
     <h1 class="brand"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><circle class="halo" cx="18" cy="19" r="11"/><path class="metal" d="M5 4h3v24H5zM8 9h6v2H8z"/><path class="metal" d="M12 11h12l-2 3H14z"/><rect class="glass" x="14" y="14" width="8" height="10" rx="1"/><circle class="bulb" cx="18" cy="19" r="2.6"/><path class="metal" d="M13 24h10v2H13z"/></svg><span>Porchlight</span></h1>
     <div class="status" id="status" role="status">Connecting…</div>
+    <button class="btn" id="whats-new" type="button" title="What's new in this version" hidden></button>
     <button class="btn" id="update" type="button" hidden></button>
     <button class="btn primary" id="open-porch" type="button">Light the porch</button>
     <button class="btn" id="open-settings" type="button">Channels and keys</button>
@@ -197,6 +203,19 @@ label.field select { font: inherit; padding: 8px; border-radius: 8px; }
         </select>
         <span class="hint">Busiest = most messages in this window, not counting bots.</span>
       </label>
+      <label class="field">Answer knocks from up to
+        <select id="p-max-hops">
+          <option value="0">0 hops (direct only)</option><option value="1">1 hop</option><option value="2">2 hops</option>
+          <option value="3">3 hops</option><option value="4">4 hops</option><option value="5">5 hops</option>
+          <option value="6">6 hops</option><option value="7">7 hops</option><option value="8">8 hops</option>
+        </select>
+        <span class="hint">4 by default. Raise it only where repeaters sit close together, so more hops is still nearby.</span>
+      </label>
+      <label class="check">
+        <input id="p-announce" type="checkbox">
+        <span>Announce new and returning channels
+        <span class="hint">Like "#tornadowatch (heard for the first time near your area)". At most 2 an hour and 6 a day.</span></span>
+      </label>
     </div>
     <p class="porch-note" id="porch-note" role="status"></p>
     <div class="row-end">
@@ -206,6 +225,15 @@ label.field select { font: inherit; padding: 8px; border-radius: 8px; }
       <button class="btn" id="porch-save" type="button" title="Save the area name and answer settings without lighting or turning off">Save</button>
       <button class="btn primary" id="porch-light" type="button">Light the porch</button>
     </div>
+  </form>
+</dialog>
+
+<dialog id="notes">
+  <form method="dialog">
+    <h3 id="notes-title">What's new</h3>
+    <div class="notes" id="notes-body"></div>
+    <p class="hint"><a id="notes-all" target="_blank" rel="noopener">All release notes</a></p>
+    <div class="row-end"><button class="btn" value="cancel">Close</button></div>
   </form>
 </dialog>
 
@@ -386,6 +414,58 @@ label.field select { font: inherit; padding: 8px; border-radius: 8px; }
     const list = $("pane").querySelector(".msgs"); if (list) list.scrollTop = scroll;
   }
 
+  // ---- what's new: the installed version's release notes (CHANGELOG) ----
+  // Built as elements, never as HTML: **bold**, `code` and [text](https://...) links, "- " bullets, paragraphs.
+  // <release-notes>
+  function inline(text) {
+    const out = [], re = /\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g;
+    let at = 0, m;
+    while ((m = re.exec(text))) {
+      if (m.index > at) out.push(document.createTextNode(text.slice(at, m.index)));
+      if (m[1] != null) out.push(el("strong", "", m[1]));
+      else if (m[2] != null) out.push(el("code", "", m[2]));
+      else { const a = el("a", "", m[3]); a.href = m[4]; a.target = "_blank"; a.rel = "noopener"; out.push(a); }
+      at = re.lastIndex;
+    }
+    if (at < text.length) out.push(document.createTextNode(text.slice(at)));
+    return out;
+  }
+  function renderNotes(md) {
+    const blocks = [];  // ["p" | "li", text]
+    for (const line of String(md || "").split("\n")) {
+      if (!line.trim()) { blocks.push(null); continue; }
+      const last = blocks[blocks.length - 1];
+      if (/^- /.test(line)) blocks.push(["li", line.slice(2).trim()]);
+      else if (last && /^\s/.test(line)) last[1] += " " + line.trim();  // a bullet continues on an indented line
+      else if (last && last[0] === "p") last[1] += " " + line.trim();
+      else blocks.push(["p", line.trim()]);
+    }
+    const body = [];
+    let list = null;
+    for (const b of blocks) {
+      if (!b) { list = null; continue; }
+      if (b[0] === "li") { if (!list) { list = el("ul"); body.push(list); } const li = el("li"); li.append(...inline(b[1])); list.append(li); }
+      else { list = null; const p = el("p"); p.append(...inline(b[1])); body.push(p); }
+    }
+    return body;
+  }
+  // </release-notes>
+  function renderRelease() {
+    const r = (data && data.release) || {}, b = $("whats-new");
+    if (!r.version) return;
+    b.hidden = false; b.textContent = `v${r.version}`;
+    b.classList.toggle("unread", !!r.notes && store.get("pl-notes-seen") !== r.version);
+  }
+  $("whats-new").onclick = () => {
+    const r = (data && data.release) || {};
+    $("notes-title").textContent = `What's new in ${r.version || "this version"}`;
+    $("notes-body").replaceChildren(...(r.notes ? renderNotes(r.notes) : [el("p", "", "No notes for this version.")]));
+    $("notes-all").href = r.all || "https://github.com/mutiny19/porchlight-openhop-plugin/blob/main/CHANGELOG.md";
+    if (r.version) store.set("pl-notes-seen", r.version);
+    $("whats-new").classList.remove("unread");
+    $("notes").showModal();
+  };
+
   function setStatus(text, bad) { const s = $("status"); s.textContent = text; s.classList.toggle("bad", !!bad); }
 
   async function refresh() {
@@ -394,6 +474,7 @@ label.field select { font: inherit; padding: 8px; border-radius: 8px; }
       const rt = r.runtime || r;
       if (!rt.channels) { setStatus("Waiting for the first scan of the packet log…"); return; }
       data = rt;
+      renderRelease();
       if (needsConnect(rt)) { renderPorch(); if (!$("pane").querySelector(".empty button") || shownConnect !== rt.status) showConnect(rt); lastRendered = ""; return; }
       if (!selected && data.channels.length) selected = data.channels[0].key;
       const decoded = data.channels.filter((c) => c.kind !== "unknown").length;
@@ -630,7 +711,8 @@ label.field select { font: inherit; padding: 8px; border-radius: 8px; }
   const clamp = (v, lo, hi, d) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
   function porchFields() {
     return { area: $("p-area").value.trim(),
-      top_count: clamp($("p-top-count").value, 3, 10, 4), top_hours: clamp($("p-top-hours").value, 6, 168, 168), answers_saved: true };
+      top_count: clamp($("p-top-count").value, 3, 10, 4), top_hours: clamp($("p-top-hours").value, 6, 168, 168),
+      max_reply_hops: clamp($("p-max-hops").value, 0, 8, 4), announce: $("p-announce").checked, answers_saved: true };
   }
   function fillPorchFields(cur) {
     $("p-area").value = cur.area || "";
@@ -638,6 +720,8 @@ label.field select { font: inherit; padding: 8px; border-radius: 8px; }
     const h = String(!cur.answers_saved && Number(cur.top_hours) === 72 ? 168 : clamp(cur.top_hours, 6, 168, 168));
     if (![...$("p-top-hours").options].some((o) => o.value === h)) $("p-top-hours").append(new Option(`${h} hours`, h));
     $("p-top-hours").value = h;
+    $("p-max-hops").value = String(clamp(cur.max_reply_hops, 0, 8, 4));
+    $("p-announce").checked = cur.announce !== false;
   }
   $("porch-save").onclick = async () => {
     const note = $("porch-note"); note.classList.remove("bad"); note.textContent = "";
@@ -656,7 +740,10 @@ label.field select { font: inherit; padding: 8px; border-radius: 8px; }
     try {
       let cur = await readSettings();
       if (action === "light" && !cur.api_token) { note.textContent = "Connecting to openHop…"; cur = await connect(cur); }
-      const id = String(Date.now());
+      // ids only go up: the backend acts on a request only if it is newer than the last one it handled, so a Save
+      // that finishes late (writing back an older request) can't undo a Turn off
+      const seen = Math.max(Number((cur.light_request || {}).id) || 0, Number(((data && data.porch) || {}).done_request) || 0);
+      const id = String(Math.max(Date.now(), seen + 1));
       pendingRequest = { id, action };
       await saveSettings({ ...cur, ...porchFields(), light_request: { id, action } });
       note.textContent = { light: "Lighting… this takes a few seconds", off: "Turning off…", remove: "Removing the companion…" }[action];
