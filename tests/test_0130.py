@@ -343,7 +343,7 @@ def form(cur):
 @pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
 def test_settings_saved_by_0120_show_and_save_the_new_defaults():
     # an install updated from 0.12.0 has none of the new keys
-    r = form({"area": "Fishers, IN", "top_count": 4, "top_hours": 168, "answers_saved": True})
+    r = form({"area": "Springfield, IL", "top_count": 4, "top_hours": 168, "answers_saved": True})
     assert r["shown"]["p-max-hops"] == "4" and r["shown"]["p-max-parts"] == "3"
     assert r["shown"]["p-announce"] is False and r["shown"]["p-scope"] == ""
     assert (r["shown"]["p-ann-hour"], r["shown"]["p-ann-day"]) == ("2", "6")
