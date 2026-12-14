@@ -55,7 +55,7 @@ def test_an_announcement_says_why_in_the_shape_older_porches_recognise(tmp_path)
 
 
 def news_speaker(tmp_path, monkeypatch, **cfg):
-    s = make(tmp_path, **cfg)
+    s = make(tmp_path, **{"announce": True, **cfg})  # announcements are off by default since 0.12.1: these tests turn them on
     now = time.time()
     s.st["since"] = now - sp.WARMUP - 600
     gap = 9 * sp.DAY
@@ -85,7 +85,7 @@ def test_an_announcement_another_porch_makes_while_we_wait_for_quiet_air_is_not_
     p.s.update(lit=True, port=5060)
     p.check = lambda: True
     s = sp.Speaker(tmp_path, p, Store(), lambda: {})
-    s.configure({"announce_delay_min": 0, "announce_delay_max": 0})
+    s.configure({"announce_delay_min": 0, "announce_delay_max": 0, "announce": True})
     s.porch.s["area"] = "Fishers, IN"
     waits = []
 

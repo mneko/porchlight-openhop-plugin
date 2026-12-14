@@ -241,6 +241,7 @@ def test_a_fresh_install_announces_nothing_from_its_first_scan(speaker, monkeypa
     from types import SimpleNamespace
     now = time.time()
     speaker.porch.lit = True
+    speaker.cfg["announce"] = True  # off by default since 0.12.1
     speaker.store.channels = {"#newtown": SimpleNamespace(key="#newtown", kind="discovered", found_at=now - 60,
                                                          msgs=[{"t": now - 120, "sender": "someone"}])}
     spawned = []
@@ -433,19 +434,28 @@ MANY = {"channels": [chan(f"#channel-with-a-long-name-{i}", 50 - i) for i in ran
 
 
 def test_a_long_answer_sends_every_channel_and_tags_only_the_first(speaker):
+    # max_parts_per_answer 4 (the most an owner can set) still isn't room for all of it: the busiest come first
+    speaker.view_fn = lambda: MANY
+    speaker.configure({"reply_hop_seconds": 0, "reply_jitter_seconds": 0, "part_gap_s": 0, "top_count": 8,
+                       "max_parts_per_answer": 4})
+    speaker.mark_greeted("Ann")
+    out = hear_all(speaker, "Ann", "porchlight")
+    assert len(out) == 4
+    assert out[0].startswith("@[Ann] 1/4") and not any("@[" in x for x in out[1:])
+    assert all(sp.PART_RE_OUT.match(x) for x in out[1:])
+    text = " ".join(out)
+    shown = [i for i in range(8) if f"#channel-with-a-long-name-{i} " in text]
+    assert shown == list(range(len(shown))) and len(shown) >= 6  # the busiest, in order; only the end is left off
+    assert all(fits(x) and not x.endswith("...") for x in out)
+
+
+def test_an_answer_takes_at_most_3_posts_by_default(speaker):
     speaker.view_fn = lambda: MANY
     speaker.configure({"reply_hop_seconds": 0, "reply_jitter_seconds": 0, "part_gap_s": 0, "top_count": 8})
     speaker.mark_greeted("Ann")
     out = hear_all(speaker, "Ann", "porchlight")
-    assert len(out) >= 3
-    assert out[0].startswith("@[Ann] 1/") and not any("@[" in x for x in out[1:])
-    assert all(sp.PART_RE_OUT.match(x) for x in out[1:])
-    text = " ".join(out)
-    for i in range(8):
-        assert f"#channel-with-a-long-name-{i}" in text, i  # none dropped
-    for i in range(4):
-        assert f"#brand-new-{i}" in text
-    assert all(fits(x) and not x.endswith("...") for x in out)
+    assert len(out) == 3 and out[0].startswith("@[Ann] 1/3") and out[-1].startswith("3/3 ")
+    assert "#channel-with-a-long-name-0 " in out[0]
 
 
 def test_three_names_sent_in_all_get_an_answer(speaker):

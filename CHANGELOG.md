@@ -11,14 +11,25 @@ Fixes from the openHop catalogue review of 0.12.0, and two airtime safeguards th
   count toward a channel's number, but they still decided which channels showed "100+" and ranked first. A channel
   of mostly bot posts could push a busy people channel off the list. Now "100+" means 100 people's posts inside the
   window, and every other channel is ranked by people's posts only.
-- **Answers stay near: up to 4 hops by default.** Porchlight answers knocks and names only from people within 4
-  repeater hops. Owners can lower it (0 = only people heard directly) or raise it to 8 on the porch page, for meshes
-  where repeaters sit close together and 8 hops is still the neighbourhood. A knock whose path openHop couldn't
-  record gets no answer.
-- **Announcements have their own cap: 2 an hour, 6 a day.** Channels heard for the first time, or again after a quiet
-  spell, are still announced (a `#tornadowatch` that suddenly appears is worth hearing about), but a new porch
-  learning its area can't fill #porchlight with them. The cap survives a restart and sits inside the hourly limit on
-  all posts (30). Owners can turn announcements off on the porch page.
+- **Answers stay near: 4 hops by default.** Porchlight answers knocks and names only from people within 4 repeater
+  hops by default. Owners can choose 0, 2, 4, 6 or 8 (the most) on the porch page; 0 = only people
+  heard directly. A knock whose path openHop
+  couldn't record gets no answer. Porchlight is limited to 30 posts an hour and is meant for discovery and sharing.
+- **An answer takes 3 posts at most.** Owners can set 1 to 4 on the porch page. Real answers take 1 to 3; a longer
+  list is cut short at the end, and lists are ranked, so the least busy channels go first. Names sent in with the
+  same result now share one sentence ("#a, #b added to Porchlight Area"), so three names still fit.
+- **Announcements are off by default, and capped when on.** Following the openHop catalogue policy, a porch no longer
+  posts unsolicited announcements unless its owner turns them on (Announce new and returning channels, on the porch
+  page). Installs updated from 0.12.0 stop announcing too until their owner opts in. Turned on, a porch announces a
+  channel heard for the first time, or again after a quiet spell (a `#tornadowatch` that suddenly appears is worth
+  hearing about). Neighbouring porches learn the name from the post, so each mesh builds its own list of channels
+  from its porches and its people. The owner sets the pace: 1 to 4 an hour (default 2) and 1 to 12 a day (default 6).
+  The count survives a restart and sits inside the hourly limit on all posts (30). Answers to knocks are not affected.
+- **Optional region scope.** Owners whose mesh uses region scopes can enter one on the porch page; every post then
+  carries that scope and only repeaters carrying the region relay it. Empty by default: posts are a plain flood that
+  every repeater relays, so nobody on a mesh without scopes is left out. Use it with care: a scope can keep answers
+  from newcomers and travellers who don't know the local scopes yet, the people Porchlight is for. Porchlight's
+  `porchlight regions` answer shares the scopes it hears, which helps people learn them.
 - **What's new on the porch page.** The header shows the installed version; it opens these notes, and is marked
   after an update until read.
 

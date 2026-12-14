@@ -48,9 +48,11 @@
       "top_count": 4,
       "top_hours": 168,
       "max_reply_hops": 4,
-      "announce": true,
+      "announce": false,
       "announce_per_hour": 2,
-      "announce_per_day": 6
+      "announce_per_day": 6,
+      "max_parts_per_answer": 3,
+      "region_scope": ""
     }
   }
 }

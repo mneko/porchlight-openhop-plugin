@@ -11,10 +11,12 @@ slot), the porch goes dark and stays dark until its owner lights it again. It ne
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import math
 import os
+import re
 import socket
 import threading
 import time
@@ -79,6 +81,18 @@ def area_name(lat: float, lon: float) -> str:
     place = next((a[k] for k in ("city", "town", "village", "hamlet", "municipality", "suburb", "county") if a.get(k)), "")
     region = (a.get("ISO3166-2-lvl4") or "").split("-")[-1] if a.get("country_code") == "us" else (a.get("country_code") or "").upper()
     return ", ".join(x for x in (place, region) if x)[:40]
+
+
+SCOPE_RE = re.compile(r"^[A-Za-z0-9_-]{1,30}$")
+
+
+def scope_key(name) -> str | None:
+    """The flood scope key for an owner's region_scope setting ("in" or "#in"): sha256("#name")[:16], the same
+    region key openHop stores. None (a plain flood that reaches every repeater) when empty or not a region name."""
+    name = str(name or "").strip().lstrip("#")
+    if not SCOPE_RE.match(name):
+        return None
+    return hashlib.sha256(("#" + name).encode()).digest()[:16].hex()
 
 
 class Porch:
@@ -385,8 +399,11 @@ class Porch:
                     log.info("porch: turned off before sending, dropping %r", text[:40])
                     return False
                 try:
-                    out = self.api.call("POST", "/api/companion/send_channel_message",
-                                        {"channel_idx": SLOT, "text": text, "companion_name": IDENTITY})
+                    body = {"channel_idx": SLOT, "text": text, "companion_name": IDENTITY}
+                    scope = scope_key(self.cfg.get("region_scope"))
+                    if scope:  # the owner chose a region: only repeaters carrying it relay the post
+                        body["flood_scope_key"] = scope
+                    out = self.api.call("POST", "/api/companion/send_channel_message", body)
                     ok = bool((out or {}).get("sent"))
                 except Exception as e:
                     log.warning("porch send failed: %s", e)

@@ -122,6 +122,7 @@ label.check input { margin-top: 4px; accent-color: var(--lamp); }
 .howto b { color: var(--ink); }
 .answers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .answers label.field input, .answers label.field select { width: 100%; }
+.answers .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 label.field select { font: inherit; padding: 8px; border-radius: 8px; }
 .porch-note { margin: 0; min-height: 1.2em; color: var(--ink-3); font-size: 13px; text-align: right; }
 .porch-note.bad { color: var(--danger); }
@@ -205,16 +206,38 @@ label.field select { font: inherit; padding: 8px; border-radius: 8px; }
       </label>
       <label class="field">Answer knocks from up to
         <select id="p-max-hops">
-          <option value="0">0 hops (direct only)</option><option value="1">1 hop</option><option value="2">2 hops</option>
-          <option value="3">3 hops</option><option value="4">4 hops</option><option value="5">5 hops</option>
-          <option value="6">6 hops</option><option value="7">7 hops</option><option value="8">8 hops</option>
+          <option value="0">0 hops (direct only)</option><option value="2">2 hops</option>
+          <option value="4">4 hops (default)</option><option value="6">6 hops</option><option value="8">8 hops (most)</option>
         </select>
-        <span class="hint">4 by default. Raise it only where repeaters sit close together, so more hops is still nearby.</span>
+        <span class="hint">Porchlight is limited to 30 posts an hour and is meant for discovery and sharing. 4 hops is the default
+        and 8 the most. How far a hop reaches differs from mesh to mesh.</span>
+      </label>
+      <label class="field">Posts per answer, at most
+        <select id="p-max-parts">
+          <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
+        </select>
+        <span class="hint">3 by default. A longer list is cut short, least busy channels first.</span>
       </label>
       <label class="check">
         <input id="p-announce" type="checkbox">
-        <span>Announce new and returning channels
-        <span class="hint">Like "#tornadowatch (heard for the first time near your area)". At most 2 an hour and 6 a day.</span></span>
+        <span>Announce new and returning channels (off by default)
+        <span class="hint">Like "#tornadowatch (heard for the first time near your area)". People hear about channels that suddenly
+        become active, and neighbouring porches learn the name from the post.</span></span>
+      </label>
+      <label class="field">Announcements, at most
+        <span class="pair">
+          <select id="p-ann-hour"><option value="1">1 an hour</option><option value="2">2 an hour</option><option value="3">3 an hour</option><option value="4">4 an hour</option></select>
+          <select id="p-ann-day"><option value="1">1 a day</option><option value="2">2 a day</option><option value="3">3 a day</option><option value="4">4 a day</option><option value="6">6 a day</option><option value="8">8 a day</option><option value="12">12 a day</option></select>
+        </span>
+        <span class="hint">2 an hour and 6 a day by default. All posts together stay under 30 an hour.</span>
+      </label>
+      <label class="field">Region scope
+        <input id="p-scope" spellcheck="false" autocomplete="off" placeholder="Empty: reach everyone">
+        <span class="hint">Empty by default, so every repeater relays Porchlight's posts. Fill in a region name (like <code>in</code>)
+        only if your mesh uses region scopes: then only repeaters carrying that region relay them.
+        <strong>Caution:</strong> a scope can keep answers from reaching the people Porchlight is for, newcomers and travellers
+        who don't know the local scopes yet. Porchlight shares the scopes it hears (<code>porchlight regions</code>), which
+        helps people learn them.</span>
       </label>
     </div>
     <p class="porch-note" id="porch-note" role="status"></p>
@@ -712,7 +735,10 @@ label.field select { font: inherit; padding: 8px; border-radius: 8px; }
   function porchFields() {
     return { area: $("p-area").value.trim(),
       top_count: clamp($("p-top-count").value, 3, 10, 4), top_hours: clamp($("p-top-hours").value, 6, 168, 168),
-      max_reply_hops: clamp($("p-max-hops").value, 0, 8, 4), announce: $("p-announce").checked, answers_saved: true };
+      max_reply_hops: Math.floor(clamp($("p-max-hops").value, 0, 8, 4) / 2) * 2,
+      max_parts_per_answer: clamp($("p-max-parts").value, 1, 4, 3),
+      announce_per_hour: clamp($("p-ann-hour").value, 1, 4, 2), announce_per_day: clamp($("p-ann-day").value, 1, 12, 6),
+      region_scope: $("p-scope").value.trim().replace(/^#/, ""), announce: $("p-announce").checked, answers_saved: true };
   }
   function fillPorchFields(cur) {
     $("p-area").value = cur.area || "";
@@ -720,8 +746,14 @@ label.field select { font: inherit; padding: 8px; border-radius: 8px; }
     const h = String(!cur.answers_saved && Number(cur.top_hours) === 72 ? 168 : clamp(cur.top_hours, 6, 168, 168));
     if (![...$("p-top-hours").options].some((o) => o.value === h)) $("p-top-hours").append(new Option(`${h} hours`, h));
     $("p-top-hours").value = h;
-    $("p-max-hops").value = String(clamp(cur.max_reply_hops, 0, 8, 4));
-    $("p-announce").checked = cur.announce !== false;
+    $("p-max-hops").value = String(Math.floor(clamp(cur.max_reply_hops, 0, 8, 4) / 2) * 2);
+    $("p-ann-hour").value = String(clamp(cur.announce_per_hour, 1, 4, 2));
+    const day = String(clamp(cur.announce_per_day, 1, 12, 6));
+    if (![...$("p-ann-day").options].some((o) => o.value === day)) $("p-ann-day").append(new Option(`${day} a day`, day));
+    $("p-ann-day").value = day;
+    $("p-scope").value = cur.region_scope || "";
+    $("p-max-parts").value = String(clamp(cur.max_parts_per_answer, 1, 4, 3));
+    $("p-announce").checked = cur.announce === true;  // off by default (catalogue policy)
   }
   $("porch-save").onclick = async () => {
     const note = $("porch-note"); note.classList.remove("bad"); note.textContent = "";

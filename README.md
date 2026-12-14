@@ -29,14 +29,22 @@ read.
 | `porchlight 2/3` (or `2 of 3`) | Resends a part of a longer answer that got lost. |
 
 Porchlight never answers someone who hasn't asked, and it only ever posts in `#porchlight`. It answers only people
-within 4 repeater hops; the owner can lower that (0 = only people heard directly) or raise it to 8 on the porch page,
-for meshes where repeaters sit close together.
+within 4 repeater hops by default; the owner can choose 0, 2, 4, 6 or 8 (the most) on the porch
+page (0 = only people heard directly). Porchlight is limited to 30 posts an hour and is
+meant for discovery and sharing. An answer takes
+at most 3 posts (owner setting, 1 to 4); a longer list is cut short, least busy channels first.
 
 When a hashtag channel is new here (heard for the first time, or back after a week of silence), Porchlight posts its
 name in `#porchlight` and says why, like `#name (heard for the first time near Springfield, IL)` or
 `#name (heard again near Springfield, IL after 9 days)`. Porches before 0.12.0 posted `#name (Springfield, IL)`;
-every porch recognises both forms. Announcements are capped at 2 an hour and 6 a day, and the owner can turn them off on
-the porch page.
+every porch recognises both forms. Announcements are **off by default**: the owner turns them on on the porch page and
+sets their pace (default 2 an hour and 6 a day, at most 4 and 12). Neighbouring porches learn the name from the post,
+so each mesh builds its own list of channels from its porches and its people.
+
+**Region scope:** empty by default, so every repeater relays Porchlight's posts. An owner whose mesh uses region
+scopes can enter one on the porch page; posts then carry that scope and only repeaters carrying it relay them.
+Use it with care: a scope can keep answers from newcomers and travellers who don't know the local scopes yet, the
+people Porchlight is for. Porchlight shares the scopes it hears (`porchlight regions`), which helps people learn them.
 
 **Busiest channels:** hashtag channels ranked by the messages this repeater heard in the window (default 7 days),
 ties broken by how many different people posted. Porchlight keeps the last 100 messages of each channel, so a
@@ -115,8 +123,9 @@ porch again before that works (Porchlight picks another port and key), and resta
 - **Radio.** It only posts in `#porchlight` and never sends DMs. The channel is fixed in the code, not a setting.
   Before every post, Porchlight reads the key in its companion's channel slot. If anything changed it, Porchlight goes
   dark until its owner lights it again. It transmits at most `max_posts_per_hour` (30) times an hour, counting
-  every transmission, and the count survives a restart. Announcements have their own, smaller cap inside that (2 an
-  hour, 6 a day), and answers go only to people within `max_reply_hops` (4, at most 8). It waits for quiet air before each post and never resends
+  every transmission, and the count survives a restart. Announcements are off unless the owner turns them on, and then
+  have their own, smaller cap inside that (default 2 an hour, 6 a day), an answer takes at most
+  `max_parts_per_answer` posts (3, at most 4), and answers go only to people within `max_reply_hops` (4 by default; 0, 2, 4, 6 or 8). It waits for quiet air before each post and never resends
   on its own: someone who missed an answer can knock again. Turn off cancels every post that hasn't reached openHop's
   send API yet, including the rest of an answer under way.
   Known limitation: the count is saved right after each post. If that save fails (a full or read-only card), the post

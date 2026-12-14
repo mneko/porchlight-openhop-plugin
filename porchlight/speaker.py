@@ -54,12 +54,17 @@ LABEL = len("9/9 ")
 NEW_REGION_DAYS = 14
 # Owner settings people can change on the porch page, and what any value is held to.
 LIMITS = {"top_count": (3, 10, 4), "top_hours": (6, 168, 168), "newest_days": (1, 14, 3),
-          # answer only knocks heard within this many repeater hops; owners may lower it, or raise it to 8 for a
-          # dense mesh where 8 hops is still the neighbourhood
+          # answer only knocks heard within this many repeater hops, in even steps: 0, 2, 4 (default), 6
+          # or 8 (the most; see reply_hops)
           "max_reply_hops": (0, 8, 4),
           # announcements of news (a channel heard for the first time, or again after quiet_days) have their own cap,
           # well inside max_posts_per_hour: a new porch learning its area can't fill #porchlight with them
-          "announce_per_hour": (0, 4, 2), "announce_per_day": (0, 12, 6)}
+          # owners set the pace once they turn announcements on: announcements are how a channel that suddenly becomes
+          # active reaches people and neighbouring porches, which learn its name from the post
+          "announce_per_hour": (1, 4, 2), "announce_per_day": (1, 12, 6),
+          # posts one answer may take (catalogue policy: a cap per action). Real answers take 1 to 3; what doesn't fit
+          # is left off the end, and lists are ranked, so the least busy channels go first
+          "max_parts_per_answer": (1, 4, 3)}
 # 0.11.x wrote its defaults into every install's settings, where nobody could change them from the page, so those
 # exact values mean "the default" and follow the new ones (a week for the busiest list, 3 days for new channels).
 # top_hours is on the porch page now: once the owner saves the page (answers_saved) their value is kept. newest_days
@@ -118,6 +123,11 @@ class Speaker:
             v = default
         return max(lo, min(hi, v))
 
+    def reply_hops(self) -> int:
+        """The reply limit in hops: 0, 2, 4, 6 or 8. An odd value someone wrote into the settings counts down to the
+        even step below it."""
+        return self.n("max_reply_hops") // 2 * 2
+
     @property
     def top_hours(self) -> int:
         return self.n("top_hours")  # top channels: active in the last week by default
@@ -157,10 +167,10 @@ class Speaker:
         if sender.lower() == NODE_NAME.lower() or sender.lower() in {n.lower() for n in self.c("ignore_names", [])}:
             return  # other porches and bots don't knock
         hops = m.get("hops")  # 0 = heard straight from the sender, no repeater in between
-        if hops is None or hops > self.n("max_reply_hops"):
+        if hops is None or hops > self.reply_hops():
             # too far away, or a path openHop couldn't record: someone nearer (or a nearer porch) can answer
             log.info("speaker: %s is %s hops away, past the %d-hop reply limit", sender[:40],
-                     "an unknown number of" if hops is None else hops, self.n("max_reply_hops"))
+                     "an unknown number of" if hops is None else hops, self.reply_hops())
             return
         body = re.sub(r"^@\[porchlight\]\s*", "", text, flags=re.I)  # a reply to us ("@[Porchlight] porchlight") counts
         if self.looks_like_a_porch(body):
@@ -277,7 +287,8 @@ class Speaker:
                 top = self.top_text() or f"No hashtag channel traffic heard here in {self.span()}."
                 segs, hint = [top, newest] + self.region_segments(new=False), self.short_hint()
             sep = SEP
-        parts = self.pack(segs, self.porch.budget(f"@[{sender}] "), self.porch.budget(), hint=hint, sep=sep)
+        parts = self.pack(segs, self.porch.budget(f"@[{sender}] "), self.porch.budget(), hint=hint, sep=sep,
+                          most=self.n("max_parts_per_answer"))
         if len(parts) > 1:
             self.sent_parts[sender.lower()] = (time.time(), parts)
         if self._send_parts(parts, sender, True) and kind != "help":
@@ -297,7 +308,8 @@ class Speaker:
             return
         segs = self.results_segments(results)
         if segs and not done():
-            parts = self.pack(segs, self.porch.budget(f"@[{sender}] "), self.porch.budget(), sep="; ")
+            parts = self.pack(segs, self.porch.budget(f"@[{sender}] "), self.porch.budget(), sep="; ",
+                              most=self.n("max_parts_per_answer"))
             self._send_parts(parts, sender, False)
 
     def _send_parts(self, parts: list, sender: str, check_others: bool) -> bool:
@@ -355,7 +367,7 @@ class Speaker:
         return left - (len(self.pending) if waiting else 0)
 
     def consider_news(self) -> None:
-        if not self.porch.lit or not self.c("announce", True):
+        if not self.porch.lit or not self.c("announce", False):  # off unless the owner turns them on (catalogue policy)
             return
         now, fresh = time.time(), 3600
         quiet, auto = float(self.c("quiet_days", 7)) * DAY, set(self.c("auto_channels", ["#wardriving"]))
@@ -411,7 +423,7 @@ class Speaker:
                 if getattr(self.porch, "posts_left", lambda: 1)() < 1:
                     log.info("speaker: %s not announced, the hourly cap is used up", name)
                     return
-                if not self.c("announce", True) or self.announce_left(waiting=False) < 1:
+                if not self.c("announce", False) or self.announce_left(waiting=False) < 1:
                     log.info("speaker: %s not announced, announcements are off or their cap is used up", name)
                     return
                 # Another porch may announce it while this one waits for quiet air: checked again right before sending.
@@ -465,15 +477,20 @@ class Speaker:
 
     def results_segments(self, results: list) -> list:
         where = f"Porchlight {self.area}" if self.area else "Porchlight"
+        # Names with the same result share one sentence, so up to 3 names fit the per-answer post cap even with a long
+        # sender and area ("#a, #b added to Porchlight Area"); one name reads as it always has.
+        named = [r for r in results if r.get("result") == "named"]
+        known = [r.get("name") for r in results if r.get("result") == "known"]
+        saved = [r.get("name") for r in results if r.get("result") == "saved"]
         out = []
-        for r in results:
-            n, res = r.get("name"), r.get("result")
-            if res == "named":
-                out.append(f"{n} added to {where}, found {r.get('total', 0)} msgs here!")
-            elif res == "known":
-                out.append(f"{n} is already on {where}")
-            elif res == "saved":
-                out.append(f"{n} added to {where}")
+        if len(named) == 1:
+            out.append(f"{named[0].get('name')} added to {where}, found {named[0].get('total', 0)} msgs here!")
+        elif named:
+            out.append(", ".join(f"{r.get('name')} ({r.get('total', 0)} msgs here)" for r in named) + f" added to {where}")
+        if known:
+            out.append(f"{', '.join(known)} {'is' if len(known) == 1 else 'are'} already on {where}")
+        if saved:
+            out.append(f"{', '.join(saved)} added to {where}")
         return out
 
     def _rows(self) -> list:
@@ -555,11 +572,12 @@ class Speaker:
         r = (self.view_fn() or {}).get("regions") or {}
         return f"No region-scoped traffic heard here in {round(r.get('window_days', 3) * 24)}h"
 
-    def pack(self, segs: list, first: int, rest: int | None = None, hint: str = "", sep: str = SEP) -> list:
+    def pack(self, segs: list, first: int, rest: int | None = None, hint: str = "", sep: str = SEP,
+             most: int | None = None) -> list:
         """Messages for an answer: everything in segs, as few messages as it takes. first/rest = room in the first
         message (which carries @[who]) and in the ones after. Two or more get 2/3 labels. A segment longer than a
-        message continues in the next one, cut between channels; nothing is dropped. hint (the how-to line) goes
-        only where there is room left at the end."""
+        message continues in the next one, cut between channels. most = the most messages it may take (answers pass
+        max_parts_per_answer, default 3): anything past that is left off the end. hint (the how-to line) goes only where there is room left at the end."""
         segs = [x for x in segs if x]
         rest = first if rest is None else rest
         one = sep.join(segs)
@@ -571,6 +589,9 @@ class Speaker:
             parts = fill(segs, b1, b2, sep)
             if len(parts) < 10:
                 break
+        if most is not None and len(parts) > most:
+            log.info("speaker: an answer needs %d posts, sending the first %d (max_parts_per_answer)", len(parts), most)
+            parts = parts[:most]
         room = b1 if len(parts) == 1 else b2
         if hint and len((parts[-1] + SEP + hint).encode()) <= room:
             parts[-1] += SEP + hint

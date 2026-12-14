@@ -13,6 +13,8 @@ from porchlight.core import Store
 from test_porchlight import FakePorch, hear
 from test_0120 import make, news_speaker
 
+ROOT = pm.Path(__file__).resolve().parents[1]
+
 
 class AnnouncingPorch(FakePorch):
     def say(self, text, quiet_s=5, max_s=20, **kw):  # announcements pass still=
@@ -97,7 +99,7 @@ def test_a_full_channel_of_people_still_shows_100_plus(tmp_path):
     assert s.top_text() == "Busiest, 7 days: #busy 100+"
 
 
-# ---- safeguard: answer only knocks from within max_reply_hops (default 4, owners may set 0 to 8) ----
+# ---- safeguard: answer only knocks from within max_reply_hops (0, 2, 4 default, 6 or 8) ----
 
 @pytest.mark.parametrize("hops,answered", [(0, True), (1, True), (4, True), (5, False), (None, False)])
 def test_knocks_are_answered_within_4_hops_by_default(tmp_path, hops, answered):
@@ -111,16 +113,22 @@ def test_a_direct_knock_is_answered_at_zero_hops(tmp_path):
     assert not hear(s, "Further", "porchlight", hops=1)
 
 
-@pytest.mark.parametrize("setting,limit", [(8, 8), (20, 8), (2, 2), (-3, 0), ("x", 4)])
-def test_the_owner_can_raise_the_limit_to_8_but_not_beyond(tmp_path, setting, limit):
+@pytest.mark.parametrize("setting,limit", [(8, 8), (20, 8), (6, 6), (5, 4), (3, 2), (1, 0), (-3, 0), ("x", 4), (None, 4)])
+def test_the_limit_is_0_2_4_6_or_8(tmp_path, setting, limit):
     s = make(tmp_path, max_reply_hops=setting)
-    assert s.n("max_reply_hops") == limit
+    assert s.reply_hops() == limit
 
 
 def test_8_hops_is_answered_when_the_owner_allows_it(tmp_path):
     s = make(tmp_path, max_reply_hops=8)
     assert hear(s, "Downtown", "porchlight", hops=8)
     assert not hear(s, "Further", "porchlight", hops=9)
+
+
+def test_a_lowered_limit_is_kept(tmp_path):
+    s = make(tmp_path, max_reply_hops=2)
+    assert hear(s, "Near", "porchlight", hops=2)
+    assert not hear(s, "Further", "porchlight", hops=3)
 
 
 def test_names_sent_from_too_far_get_no_answer(tmp_path):
@@ -130,7 +138,18 @@ def test_names_sent_from_too_far_get_no_answer(tmp_path):
 
 # ---- safeguard: announcements have their own cap (2 an hour, 6 a day) and an owner switch ----
 
-def test_announcements_are_capped_at_2_an_hour_by_default(tmp_path, monkeypatch):
+def test_fresh_settings_announce_nothing(tmp_path, monkeypatch):
+    # catalogue policy: unsolicited announcements are off by default
+    from porchlight import main as _m
+    import json as _j
+    defaults = _j.loads((ROOT / "plugin" / "config.default.json").read_text())
+    assert defaults["announce"] is False
+    s, spawned = news_speaker(tmp_path, monkeypatch, announce=None)  # nothing saved: the default applies
+    s.consider_news()
+    assert spawned == []
+
+
+def test_announcements_are_capped_at_2_an_hour_once_turned_on(tmp_path, monkeypatch):
     s, spawned = news_speaker(tmp_path, monkeypatch)  # three channels are news
     s.consider_news()
     assert len(spawned) == 2
@@ -154,18 +173,18 @@ def test_the_daily_announcement_cap_counts_what_was_sent(tmp_path, monkeypatch):
 
 
 def test_a_sent_announcement_is_counted_and_survives_a_restart(tmp_path):
-    s = make(tmp_path, announce_delay_min=0, announce_delay_max=0)
+    s = make(tmp_path, announce=True, announce_delay_min=0, announce_delay_max=0)
     s.porch = AnnouncingPorch()
     s.pending.add("#tornadowatch")
     s._announce("#tornadowatch", time.time())
     assert s.porch.said and len(s.st["ann_sent"]) == 1
     again = sp.Speaker(tmp_path, FakePorch(), Store(), lambda: {})
-    again.configure({})
+    again.configure({"announce": True})
     assert again.announce_left() == 1  # 2 an hour, 1 used
 
 
 def test_an_announcement_waiting_its_turn_is_dropped_once_the_cap_is_used(tmp_path):
-    s = make(tmp_path, announce_delay_min=0, announce_delay_max=0)
+    s = make(tmp_path, announce=True, announce_delay_min=0, announce_delay_max=0)
     s.porch = AnnouncingPorch()
     s.st["ann_sent"] = [time.time() - 60, time.time() - 120]
     s._announce("#late", time.time())
@@ -232,3 +251,64 @@ def test_the_page_renders_notes_as_elements_never_as_html():
     assert "carried on." in ul
     assert "<script>alert(1)</script>" in ul and "javascript:" in ul  # only ever text: no element, no link
     assert ul.count("<a ") == 1
+
+
+# ---- announcement pace set by the owner once announcements are on ----
+
+@pytest.mark.parametrize("hour,day,limit", [(4, 12, (4, 12)), (9, 99, (4, 12)), (0, 0, (1, 1)), (None, None, (2, 6))])
+def test_the_owner_sets_the_announcement_pace_within_its_bounds(tmp_path, hour, day, limit):
+    s = make(tmp_path, announce=True, announce_per_hour=hour, announce_per_day=day)
+    assert (s.n("announce_per_hour"), s.n("announce_per_day")) == limit
+
+
+def test_a_faster_pace_announces_more_news(tmp_path, monkeypatch):
+    s, spawned = news_speaker(tmp_path, monkeypatch, announce_per_hour=4)
+    s.consider_news()
+    assert len(spawned) == 3   # every channel that is news, up to 4 an hour
+
+
+# ---- region scope: optional, empty by default (a plain flood every repeater relays) ----
+
+from porchlight import porch as pc  # noqa: E402
+
+
+class Recorder:
+    token = "t"
+
+    def __init__(self):
+        self.bodies = []
+
+    def call(self, method, path, body=None, **q):
+        if path == "/api/companion/send_channel_message":
+            self.bodies.append(dict(body))
+            return {"sent": True}
+        return {}
+
+
+def scoped_porch(tmp_path, **cfg):
+    p = pc.Porch(tmp_path)
+    p.configure({"max_posts_per_hour": 30, **cfg}, Recorder())
+    p.s.update(lit=True, port=5060)
+    p.quiet_air = lambda *a, **k: None
+    p.check = lambda: True
+    return p
+
+
+def test_posts_are_unscoped_by_default(tmp_path):
+    p = scoped_porch(tmp_path)
+    assert p.say("hello") and "flood_scope_key" not in p.api.bodies[0]
+    assert json.loads((ROOT / "plugin" / "config.default.json").read_text())["region_scope"] == ""
+
+
+@pytest.mark.parametrize("setting", ["in", "#in", " in "])
+def test_a_region_scope_goes_with_every_post(tmp_path, setting):
+    import hashlib
+    p = scoped_porch(tmp_path, region_scope=setting)
+    assert p.say("hello")
+    assert p.api.bodies[0]["flood_scope_key"] == hashlib.sha256(b"#in").digest()[:16].hex()
+
+
+@pytest.mark.parametrize("setting", ["", "   ", "not a region!", "x" * 40, None])
+def test_an_empty_or_odd_scope_sends_a_plain_flood(tmp_path, setting):
+    p = scoped_porch(tmp_path, region_scope=setting)
+    assert p.say("hello") and "flood_scope_key" not in p.api.bodies[0]
