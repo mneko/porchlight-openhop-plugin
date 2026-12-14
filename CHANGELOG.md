@@ -1,8 +1,11 @@
 # Changelog
 
-## 0.12.1
+## 0.13.0
 
-Fixes from the openHop catalogue review of 0.12.0, and two airtime safeguards the catalogue asked for.
+Porchlight follows the new [openHop plugin catalogue policy](https://docs.openhop.dev/projects/openhop-repeater/plugin-catalogue-policy/):
+it speaks only when it helps, only to people nearby, and never louder than its owner chooses. This release also
+fixes the two issues from the catalogue review of 0.12.0. Existing porches stop posting announcements after this update
+until their owner turns them on.
 
 - **Turn off stays off.** A Save that finished after Turn off could light the porch again: it wrote back the Light
   request it had read earlier. The porch now acts only on a request newer than the last one it handled, so it stays

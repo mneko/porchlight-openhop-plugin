@@ -72,7 +72,7 @@ def resolve_api_base(cfg: dict, paths=OPENHOP_CONFIGS) -> str:
 
 def newer_request(rid: str, last) -> bool:
     """True if request id rid came after last. The page makes ids from the clock (and always above the last one it
-    saw), so they compare as numbers; an id that isn't a number counts as new whenever it differs, as before 0.12.1."""
+    saw), so they compare as numbers; an id that isn't a number counts as new whenever it differs, as before 0.13.0."""
     last = str(last or "")
     if rid == last:
         return False

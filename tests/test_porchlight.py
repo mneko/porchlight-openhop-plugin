@@ -241,7 +241,7 @@ def test_a_fresh_install_announces_nothing_from_its_first_scan(speaker, monkeypa
     from types import SimpleNamespace
     now = time.time()
     speaker.porch.lit = True
-    speaker.cfg["announce"] = True  # off by default since 0.12.1
+    speaker.cfg["announce"] = True  # off by default since 0.13.0
     speaker.store.channels = {"#newtown": SimpleNamespace(key="#newtown", kind="discovered", found_at=now - 60,
                                                          msgs=[{"t": now - 120, "sender": "someone"}])}
     spawned = []

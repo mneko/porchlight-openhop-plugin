@@ -55,7 +55,7 @@ def test_an_announcement_says_why_in_the_shape_older_porches_recognise(tmp_path)
 
 
 def news_speaker(tmp_path, monkeypatch, **cfg):
-    s = make(tmp_path, **{"announce": True, **cfg})  # announcements are off by default since 0.12.1: these tests turn them on
+    s = make(tmp_path, **{"announce": True, **cfg})  # announcements are off by default since 0.13.0: these tests turn them on
     now = time.time()
     s.st["since"] = now - sp.WARMUP - 600
     gap = 9 * sp.DAY
@@ -156,5 +156,5 @@ def test_a_channel_with_more_messages_than_are_kept_shows_100_plus_and_ranks_fir
     view["channels"][1]["msgs"] += [{"t": now - 10 * sp.DAY, "sender": "old", "text": "x"}] * 20
     s = sp.Speaker(tmp_path, FakePorch(), Store(), lambda: view)
     s.configure({"ignore_names": ["Our Bot"]})
-    # bot posts decide neither the count nor the 100+ (README; catalogue review of 0.12.0, fixed in 0.12.1)
+    # bot posts decide neither the count nor the 100+ (README; catalogue review of 0.12.0, fixed in 0.13.0)
     assert s.top_text() == "Busiest, 7 days: #chat 100+, #bot 80, #test 56, #quiet 4"

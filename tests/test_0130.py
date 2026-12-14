@@ -1,4 +1,4 @@
-"""0.12.1: the catalogue review of 0.12.0 (a late Save relit the porch; bot posts decided 100+) and the catalogue's
+"""0.13.0: the catalogue review of 0.12.0 (a late Save relit the porch; bot posts decided 100+) and the catalogue's
 airtime safeguards (a reply hop limit, an announcement cap with an owner switch)."""
 import time
 
