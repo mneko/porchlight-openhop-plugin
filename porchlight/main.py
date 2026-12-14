@@ -383,13 +383,13 @@ class Watcher:
             if not self._token():
                 self.status = "no openHop API token yet: press Connect on the Porchlight page"
                 return
-            self.poll()
-            self.status = "ok"
-            try:
+            try:  # before the packet log: a region suggested right after a start must see the regions carried here
                 if self.regions.update(self.api_base, self._token()):
                     self.store.dirty = True
             except Exception as e:  # regions are extra: never stop channel polling over them
                 log.warning("regions update failed: %s", e)
+            self.poll()
+            self.status = "ok"
         except urllib.error.HTTPError as e:
             self.status = f"openHop API {e.code}" + (": check the API token (press Connect again on the Porchlight page)" if e.code in (401, 403) else "")
         except Exception as e:  # keep running; openHop restarts are normal

@@ -95,12 +95,17 @@ class Regions:
         keys = self._get(base, token, "/api/transport_keys") or []
         self.keys = [{"name": (k.get("name") or "").lstrip("#"), "created_at": k.get("created_at") or 0,
                       "key": base64.b64decode(k["transport_key"])} for k in keys if k.get("transport_key")]
+        carried = {k["name"].lower() for k in self.keys}
+        with self.lock:  # a suggested name this repeater now carries needs no learning
+            dropped = [n for n in self.learned if n.lower() in carried]
+            for n in dropped:
+                del self.learned[n]
         start = now - self.window
         recs = []
         for route in SCOPED_ROUTES:
             recs += self._get(base, token, "/api/filtered_packets", route=route,
                               start_timestamp=f"{start:.3f}", limit=1000) or []
-        changed = False
+        changed = bool(dropped)
         for rec in recs:
             h = rec.get("packet_hash")
             if not h or h in self.hits or not rec.get("rssi"):

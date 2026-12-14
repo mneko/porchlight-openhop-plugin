@@ -152,3 +152,33 @@ def test_suggestions_share_the_10_an_hour_limit_with_names(tmp_path):
     s = speaker(tmp_path, r)
     s.adds["visitor"] = [time.time()] * 10
     assert hear(s, "Visitor", "porchlight region in-x") == []
+
+
+# ---- start-up: the regions carried here are known before the first suggestion can be heard ----
+
+class KeysApi:
+    def __init__(self, names):
+        import base64
+        self.keys = [{"name": "#" + n, "transport_key": base64.b64encode(rg.region_key(n)).decode(), "created_at": 1}
+                     for n in names]
+
+
+def test_a_carried_name_suggested_before_the_first_refresh_is_dropped_by_it(tmp_path, monkeypatch):
+    r = regions_with(tmp_path)
+    assert r.suggest("ysb")["result"] == "noted"           # the race: no carried list yet
+    api = KeysApi(["ysb", "in"])
+    monkeypatch.setattr(r, "_get", lambda base, token, path, **q: api.keys if path == "/api/transport_keys" else [])
+    r.update("http://x", "t")
+    assert "ysb" not in r.learned and r.suggest("ysb")["result"] == "carried"
+    assert "ysb" not in rg.Regions(tmp_path / "regions.json").learned
+
+
+def test_the_carried_regions_load_before_the_packet_log_is_read(tmp_path, monkeypatch):
+    from porchlight import main as pm
+    w = pm.Watcher(tmp_path)
+    order = []
+    monkeypatch.setattr(w, "_token", lambda: "t")
+    monkeypatch.setattr(w.regions, "update", lambda *a, **k: order.append("regions") or False)
+    monkeypatch.setattr(w, "poll", lambda: order.append("poll"))
+    w.poll_once()
+    assert order == ["regions", "poll"]
