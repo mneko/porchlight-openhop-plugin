@@ -734,6 +734,7 @@ label.field select { font: inherit; padding: 8px; border-radius: 8px; }
     $("p-area").placeholder = p.auto_area ? `Looked up: ${p.auto_area}` : "Looked up from the repeater's location";
   }
   let pendingRequest = null;
+  // <porch-form>
   const clamp = (v, lo, hi, d) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
   function porchFields() {
     return { area: $("p-area").value.trim(),
@@ -758,6 +759,7 @@ label.field select { font: inherit; padding: 8px; border-radius: 8px; }
     $("p-max-parts").value = String(clamp(cur.max_parts_per_answer, 1, 4, 3));
     $("p-announce").checked = cur.announce === true;  // off by default (catalogue policy)
   }
+  // </porch-form>
   $("porch-save").onclick = async () => {
     const note = $("porch-note"); note.classList.remove("bad"); note.textContent = "";
     try {

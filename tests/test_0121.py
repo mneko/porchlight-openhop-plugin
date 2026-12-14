@@ -1,8 +1,6 @@
 """0.12.1: the catalogue review of 0.12.0 (a late Save relit the porch; bot posts decided 100+) and the catalogue's
 airtime safeguards (a reply hop limit, an announcement cap with an owner switch)."""
-import threading
 import time
-from types import SimpleNamespace
 
 import pytest
 
@@ -140,7 +138,6 @@ def test_names_sent_from_too_far_get_no_answer(tmp_path):
 
 def test_fresh_settings_announce_nothing(tmp_path, monkeypatch):
     # catalogue policy: unsolicited announcements are off by default
-    from porchlight import main as _m
     import json as _j
     defaults = _j.loads((ROOT / "plugin" / "config.default.json").read_text())
     assert defaults["announce"] is False
@@ -312,3 +309,66 @@ def test_a_region_scope_goes_with_every_post(tmp_path, setting):
 def test_an_empty_or_odd_scope_sends_a_plain_flood(tmp_path, setting):
     p = scoped_porch(tmp_path, region_scope=setting)
     assert p.say("hello") and "flood_scope_key" not in p.api.bodies[0]
+
+
+# ---- the porch page's form: what Save writes and what the page shows, run in node ----
+
+FORM_HARNESS = r"""
+const els = {};
+const option = (v) => ({ value: String(v) });
+const field = (id, opts) => (els[id] = { id, value: "", checked: false, placeholder: "",
+  options: (opts || []).map(option), append(o) { this.options.push(o); } });
+global.Option = function (text, value) { return { text, value: String(value) }; };
+field("p-area"); field("p-top-count");
+field("p-top-hours", [24, 48, 72, 168]); field("p-max-hops", [0, 2, 4, 6, 8]); field("p-max-parts", [1, 2, 3, 4]);
+field("p-ann-hour", [1, 2, 3, 4]); field("p-ann-day", [1, 2, 3, 4, 6, 8, 12]); field("p-announce"); field("p-scope");
+const $ = (id) => els[id];
+BLOCK
+const cur = JSON.parse(process.argv[process.argv.length - 1]);
+fillPorchFields(cur);
+const shown = Object.fromEntries(Object.entries(els).map(([k, e]) => [k, k === "p-announce" ? e.checked : e.value]));
+console.log(JSON.stringify({ shown, saved: porchFields() }));
+"""
+
+
+def form(cur):
+    page = (ROOT / "plugin" / "ui" / "index.html").read_text()
+    block = page[page.index("// <porch-form>"):page.index("// </porch-form>")]
+    out = subprocess.run(["node", "-e", FORM_HARNESS.replace("BLOCK", block), "--", json.dumps(cur)],
+                         capture_output=True, text=True, check=True).stdout
+    return json.loads(out)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_settings_saved_by_0120_show_and_save_the_new_defaults():
+    # an install updated from 0.12.0 has none of the new keys
+    r = form({"area": "Fishers, IN", "top_count": 4, "top_hours": 168, "answers_saved": True})
+    assert r["shown"]["p-max-hops"] == "4" and r["shown"]["p-max-parts"] == "3"
+    assert r["shown"]["p-announce"] is False and r["shown"]["p-scope"] == ""
+    assert (r["shown"]["p-ann-hour"], r["shown"]["p-ann-day"]) == ("2", "6")
+    s = r["saved"]
+    assert (s["max_reply_hops"], s["max_parts_per_answer"], s["announce"], s["region_scope"]) == (4, 3, False, "")
+    assert (s["announce_per_hour"], s["announce_per_day"]) == (2, 6)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+@pytest.mark.parametrize("hops,shown", [(5, "4"), (20, "8"), (-1, "0"), ("x", "4"), (7, "6"), (8, "8")])
+def test_odd_hop_settings_show_and_save_as_an_even_step(hops, shown):
+    r = form({"max_reply_hops": hops})
+    assert r["shown"]["p-max-hops"] == shown and r["saved"]["max_reply_hops"] == int(shown)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_owner_choices_round_trip_through_the_form():
+    cur = {"max_reply_hops": 8, "max_parts_per_answer": 1, "announce": True, "announce_per_hour": 4,
+           "announce_per_day": 12, "region_scope": "#in", "top_count": 10, "top_hours": 24}
+    s = form(cur)["saved"]
+    assert (s["max_reply_hops"], s["max_parts_per_answer"], s["announce"]) == (8, 1, True)
+    assert (s["announce_per_hour"], s["announce_per_day"], s["region_scope"]) == (4, 12, "in")
+    assert "light_request" not in s  # the form never writes a Light or Turn off request
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_out_of_range_announcement_pace_is_held_to_its_bounds():
+    s = form({"announce_per_hour": 99, "announce_per_day": 0})["saved"]
+    assert (s["announce_per_hour"], s["announce_per_day"]) == (4, 1)
