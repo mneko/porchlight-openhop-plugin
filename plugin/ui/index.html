@@ -37,7 +37,7 @@ button, input, textarea { font: inherit; color: inherit; }
 
 .app { display: grid; grid-template-rows: auto 1fr; height: 100vh; height: 100dvh; }
 header {
-  display: flex; align-items: center; gap: 16px; padding: 14px 20px;
+  display: flex; align-items: center; gap: 10px 16px; padding: 14px 20px; flex-wrap: wrap;
   border-bottom: 1px solid var(--line);
 }
 header h1 { font-size: 20px; margin: 0; font-weight: 700; letter-spacing: -0.01em; }
@@ -109,7 +109,7 @@ label.field input, label.field textarea {
 }
 label.check { display: flex; gap: 10px; align-items: start; }
 label.check input { margin-top: 4px; accent-color: var(--lamp); }
-.row-end { display: flex; justify-content: end; gap: 10px; align-items: center; }
+.row-end { display: flex; justify-content: end; gap: 10px; align-items: center; flex-wrap: wrap; }
 .row-end .note { flex: 1; color: var(--ink-3); font-size: 13px; }
 .row-end .note.bad { color: var(--danger); }
 .btn.lit { border-color: var(--lamp); color: var(--lamp); }
@@ -120,9 +120,21 @@ label.check input { margin-top: 4px; accent-color: var(--lamp); }
 .notes code { font-size: 0.92em; }
 .howto { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 4px; font-size: 13.5px; color: var(--ink-2); }
 .howto b { color: var(--ink); }
-.answers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.answers label.field input, .answers label.field select { width: 100%; }
-.answers .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#porch-state:empty, #porch-steps:empty, #porch-note:empty { display: none; }
+/* porch settings: one row each, name and "i" on the left, the control on the right, details on demand */
+.settings { display: grid; border-top: 1px solid var(--line); }
+dialog form > * { min-width: 0; }
+.setting { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 48%); align-items: center; gap: 4px 12px;
+  padding: 8px 0; border-bottom: 1px solid var(--line); }
+.setting .name { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 14px; }
+.setting input:not([type=checkbox]), .setting select { width: 100%; background: var(--bg); color: var(--ink);
+  border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px 8px; font: inherit; font-size: 14px; }
+.setting input.toggle { justify-self: end; width: 18px; height: 18px; accent-color: var(--lamp); }
+.setting .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.setting p.hint { grid-column: 1 / -1; margin: 2px 0 0; }
+.info { width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--ink-3); background: none; color: var(--ink-3);
+  font: italic 700 11px/1 Georgia, serif; padding: 0; cursor: pointer; flex: none; }
+.info[aria-expanded="true"] { border-color: var(--lamp); color: var(--lamp); }
 label.field select { font: inherit; padding: 8px; border-radius: 8px; }
 .porch-note { margin: 0; min-height: 1.2em; color: var(--ink-3); font-size: 13px; text-align: right; }
 .porch-note.bad { color: var(--danger); }
@@ -181,67 +193,77 @@ label.field select { font: inherit; padding: 8px; border-radius: 8px; }
         <li>Send <b>porchlight</b> or <b>knock</b>: the busiest channels heard here and the newest ones. A first visit
           gets a short welcome instead.</li>
         <li>Send <b>#name</b> (up to 3 at once): adds a channel name; any porch that has heard that channel says so.</li>
-        <li>Send <b>porchlight regions</b> for the region scopes heard here, or <b>help</b> for a short guide.</li>
+        <li>Send <b>porchlight regions</b> for the region scopes heard here, <b>porchlight region &lt;name&gt;</b> to
+          add one, or <b>help</b> for a short guide.</li>
       </ul>
-      <p class="hint">Without a knock, the porch only announces news: a channel heard for the first time here, or one
-        heard again after a quiet week, like "#name (heard for the first time near Springfield, IL)".</p>
+      <p class="hint">Without a knock it says nothing, unless you turn on announcements below.</p>
     </div>
     <p class="porch-state" id="porch-state"></p>
     <ul class="steps" id="porch-steps"></ul>
-    <label class="field">Area name
-      <input id="p-area" spellcheck="false" placeholder="Looked up from the repeater's location">
-      <p class="hint">Said in every answer, like "Welcome! Active near Springfield, IL". Leave empty to use the looked-up name.</p>
-    </label>
-    <div class="answers">
-      <label class="field">Busiest channels to list
+    <div class="settings">
+      <div class="setting">
+        <span class="name"><label for="p-area">Area name</label><button type="button" class="info" aria-expanded="false" aria-controls="h-p-area" aria-label="About area name">i</button></span>
+        <input id="p-area" spellcheck="false" placeholder="Looked up">
+        <p class="hint" id="h-p-area" hidden>Said in every answer, like "Welcome! Active near Springfield, IL". Leave empty to use the name looked up from the repeater's location.</p>
+      </div>
+      <div class="setting">
+        <span class="name"><label for="p-top-count">Busiest channels listed</label><button type="button" class="info" aria-expanded="false" aria-controls="h-p-top-count" aria-label="About busiest channels listed">i</button></span>
         <input id="p-top-count" type="number" min="3" max="10" step="1" inputmode="numeric">
-        <span class="hint">3 to 10. Bot channels like #wardriving are added after these. A long list continues in a second message.</span>
-      </label>
-      <label class="field">Counted over
+        <p class="hint" id="h-p-top-count" hidden>3 to 10. Bot channels like #wardriving are added after these.</p>
+      </div>
+      <div class="setting">
+        <span class="name"><label for="p-top-hours">Counted over</label><button type="button" class="info" aria-expanded="false" aria-controls="h-p-top-hours" aria-label="About counted over">i</button></span>
         <select id="p-top-hours">
           <option value="24">The last day</option><option value="48">2 days</option>
           <option value="72">3 days</option><option value="168">A week</option>
         </select>
-        <span class="hint">Busiest = most messages in this window, not counting bots.</span>
-      </label>
-      <label class="field">Porch light brightness
+        <p class="hint" id="h-p-top-hours" hidden>Busiest = most messages from people in this window; posts by bots and porches don't count.</p>
+      </div>
+      <div class="setting">
+        <span class="name"><label for="p-max-hops">Porch light brightness</label><button type="button" class="info" aria-expanded="false" aria-controls="h-p-max-hops" aria-label="About porch light brightness">i</button></span>
         <select id="p-max-hops">
-          <option value="0">Dim: seen from the doorstep (0 hops, only people heard directly)</option>
-          <option value="2">Soft: seen from the front yard (2 hops)</option>
-          <option value="4">Bright: seen down the street (4 hops, default)</option>
-          <option value="6">Brighter: seen around the block (6 hops)</option>
-          <option value="8">Brightest: seen across the neighbourhood (8 hops, the most)</option>
+          <option value="0">Dim: 0 hops</option>
+          <option value="2">Soft: 2 hops</option>
+          <option value="4">Bright: 4 hops (default)</option>
+          <option value="6">Brighter: 6 hops</option>
+          <option value="8">Brightest: 8 hops (most)</option>
         </select>
-        <span class="hint">Anyone who can see the light can knock: Porchlight answers people within that many hops. It is
-        limited to 30 posts an hour and is meant for discovery and sharing. 4 hops is the default and 8 the most. How far a hop reaches differs from mesh to mesh.</span>
-      </label>
-      <label class="field">Posts per answer, at most
+        <p class="hint" id="h-p-max-hops" hidden>How far away the light can be seen: anyone who can see it can knock, and Porchlight answers people within that
+        many hops. Dim: seen from the doorstep (only people heard directly). Soft: from the front yard. Bright: down the
+        street. Brighter: around the block. Brightest: across the neighbourhood. How far a hop reaches differs from mesh to
+        mesh. Porchlight listens at any distance; this only limits who it answers. It is limited to 30 posts an hour and
+        is meant for discovery and sharing.</p>
+      </div>
+      <div class="setting">
+        <span class="name"><label for="p-max-parts">Posts per answer</label><button type="button" class="info" aria-expanded="false" aria-controls="h-p-max-parts" aria-label="About posts per answer">i</button></span>
         <select id="p-max-parts">
-          <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
+          <option value="1">1</option><option value="2">2</option><option value="3">3 (default)</option><option value="4">4 (most)</option>
         </select>
-        <span class="hint">3 by default. A longer list is cut short, least busy channels first.</span>
-      </label>
-      <label class="check">
-        <input id="p-announce" type="checkbox">
-        <span>Announce new and returning channels (off by default)
-        <span class="hint">Like "#tornadowatch (heard for the first time near your area)". People hear about channels that suddenly
-        become active, and neighbouring porches learn the name from the post.</span></span>
-      </label>
-      <label class="field">Announcements, at most
+        <p class="hint" id="h-p-max-parts" hidden>The most posts one answer may take. A longer list is cut short, least busy channels first.</p>
+      </div>
+      <div class="setting">
+        <span class="name"><label for="p-announce">Announce new channels</label><button type="button" class="info" aria-expanded="false" aria-controls="h-p-announce" aria-label="About announce new channels">i</button></span>
+        <input id="p-announce" type="checkbox" class="toggle">
+        <p class="hint" id="h-p-announce" hidden>Off by default. When on, a channel heard for the first time, or again after a quiet week, is announced, like
+        "#tornadowatch (heard for the first time near Springfield, IL)". People hear about channels that suddenly become
+        active, and neighbouring porches learn the name from the post.</p>
+      </div>
+      <div class="setting">
+        <span class="name"><label for="p-ann-hour">Announcement pace</label><button type="button" class="info" aria-expanded="false" aria-controls="h-p-ann-hour" aria-label="About announcement pace">i</button></span>
         <span class="pair">
-          <select id="p-ann-hour"><option value="1">1 an hour</option><option value="2">2 an hour</option><option value="3">3 an hour</option><option value="4">4 an hour</option></select>
-          <select id="p-ann-day"><option value="1">1 a day</option><option value="2">2 a day</option><option value="3">3 a day</option><option value="4">4 a day</option><option value="6">6 a day</option><option value="8">8 a day</option><option value="12">12 a day</option></select>
+          <select id="p-ann-hour"><option value="1">1/hour</option><option value="2">2/hour</option><option value="3">3/hour</option><option value="4">4/hour</option></select>
+          <select id="p-ann-day" aria-label="Announcements a day"><option value="1">1/day</option><option value="2">2/day</option><option value="3">3/day</option><option value="4">4/day</option><option value="6">6/day</option><option value="8">8/day</option><option value="12">12/day</option></select>
         </span>
-        <span class="hint">2 an hour and 6 a day by default. All posts together stay under 30 an hour.</span>
-      </label>
-      <label class="field">Region scope
-        <input id="p-scope" spellcheck="false" autocomplete="off" placeholder="Empty: reach everyone">
-        <span class="hint">Empty by default, so every repeater relays Porchlight's posts. Fill in a region name (like <code>in</code>)
-        only if your mesh uses region scopes: then only repeaters carrying that region relay them.
-        <strong>Caution:</strong> a scope can keep answers from reaching the people Porchlight is for, newcomers and travellers
-        who don't know the local scopes yet. Porchlight shares the scopes it hears (<code>porchlight regions</code>), which
-        helps people learn them.</span>
-      </label>
+        <p class="hint" id="h-p-ann-hour" hidden>2 an hour and 6 a day by default, used only when announcements are on. All posts together stay under 30 an hour.</p>
+      </div>
+      <div class="setting">
+        <span class="name"><label for="p-scope">Region scope</label><button type="button" class="info" aria-expanded="false" aria-controls="h-p-scope" aria-label="About region scope">i</button></span>
+        <input id="p-scope" spellcheck="false" autocomplete="off" placeholder="None">
+        <p class="hint" id="h-p-scope" hidden>Empty by default, so every repeater relays Porchlight's posts. Fill in a region name (like <code>in</code>) only if
+        your mesh uses region scopes: then only repeaters carrying that region relay them. <strong>Caution:</strong> a scope
+        can keep answers from reaching the people Porchlight is for, newcomers and travellers who don't know the local
+        scopes yet. Porchlight shares the scopes it hears (<code>porchlight regions</code>), which helps people learn them.</p>
+      </div>
     </div>
     <p class="porch-note" id="porch-note" role="status"></p>
     <div class="row-end">
@@ -753,7 +775,7 @@ label.field select { font: inherit; padding: 8px; border-radius: 8px; }
     $("p-max-hops").value = String(Math.floor(clamp(cur.max_reply_hops, 0, 8, 4) / 2) * 2);
     $("p-ann-hour").value = String(clamp(cur.announce_per_hour, 1, 4, 2));
     const day = String(clamp(cur.announce_per_day, 1, 12, 6));
-    if (![...$("p-ann-day").options].some((o) => o.value === day)) $("p-ann-day").append(new Option(`${day} a day`, day));
+    if (![...$("p-ann-day").options].some((o) => o.value === day)) $("p-ann-day").append(new Option(`${day}/day`, day));
     $("p-ann-day").value = day;
     $("p-scope").value = cur.region_scope || "";
     $("p-max-parts").value = String(clamp(cur.max_parts_per_answer, 1, 4, 3));
@@ -799,6 +821,13 @@ label.field select { font: inherit; padding: 8px; border-radius: 8px; }
       $("porch").showModal(); renderPorch();
     } catch (e) { setStatus(e.signin ? "Not signed in" : `Can't load settings: ${e.message}`, true); }
   };
+  // "i" beside a setting shows or hides its details
+  for (const b of document.querySelectorAll(".setting .info")) {
+    b.onclick = () => {
+      const h = $(b.getAttribute("aria-controls")), open = h.hidden;
+      h.hidden = !open; b.setAttribute("aria-expanded", String(open));
+    };
+  }
   $("porch-light").onclick = () => porchRequest("light");
   $("porch-off").onclick = () => porchRequest("off");
   $("porch-remove").onclick = () => porchRequest("remove");
