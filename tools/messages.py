@@ -81,6 +81,12 @@ def names(s, results, who):
     return [f"@[{who}] {p}" if i == 0 else p for i, p in enumerate(parts)]
 
 
+def region_names(s, results, who):
+    parts = s.pack(s.region_results_segments(results), s.porch.budget(f"@[{who}] "), s.porch.budget(), sep="; ",
+                   most=s.n("max_parts_per_answer"))
+    return [f"@[{who}] {p}" if i == 0 else p for i, p in enumerate(parts)]
+
+
 def on_air(text):
     """What goes on air: '<node name>: <text>' in a GRP_TXT packet (channel hash, MAC, AES blocks)."""
     shown = f"{pc.NODE_NAME}: {text}"
@@ -120,7 +126,9 @@ def render() -> str:
     add("Generated from the plugin's own code by `tools/messages.py`; do not edit by hand. Porchlight posts only in "
         "`#porchlight`, through its own companion, and nowhere else. Three things can make it post: an answer to someone "
         "who asked in `#porchlight`, one part of an earlier answer that person asks for again, and (only if the owner "
-        "turns them on) an announcement of a channel that just became active.")
+        "turns them on) an announcement of a channel that just became active. It listens at any distance (channels, "
+        "names and region names people send in are recorded however far away they were heard) but answers only people "
+        "within its hop limit.")
     add("")
     add("## Limits that apply to every post")
     add("")
@@ -128,9 +136,9 @@ def render() -> str:
     add("| --- | --- | --- | --- |")
     add(f"| Posts per hour, all kinds together | {30} | `max_posts_per_hour` | survives a restart |")
     add("| Posts per answer | 3 | 1 to 4 | longer answers are cut at the end, least busy channels first |")
-    add("| Answer only people within | 4 hops | 0, 2, 4, 6 or 8 | farther or unknown: no answer |")
+    add("| Answer only people within | 4 hops | 0, 2, 4, 6 or 8 | farther or unknown: heard and recorded, no answer |")
     add("| Same ask from the same person | once a minute | no | |")
-    add("| Names sent in by one person | 10 an hour | no | |")
+    add("| Names and region names sent in by one person | 10 an hour | no | |")
     add("| Announcements | off | on/off; 1 to 4 an hour (2), 1 to 12 a day (6) | inside the 30 an hour |")
     add("| Region scope | none (plain flood) | a region name | optional |")
     add("| Retries | none | no | a post that fails is not sent again |")
@@ -220,7 +228,26 @@ def render() -> str:
     r += block(names(w3, longest, LONG_WHO))
     add("")
 
-    add("## 6. One part again")
+    add("## 6. Region names sent in")
+    add("")
+    add("**Trigger:** `porchlight region <name>` or `porchlight scope <name>` (up to three names). Every porch that hears "
+        "it, at any distance, tests the name against the scoped packets it kept and remembers it; only one within its "
+        "hop limit answers. A porch that heard the region's traffic answers; if none did, the nearest confirms after 75 "
+        "seconds. The plural (`porchlight regions`) asks for the list instead.")
+    add("")
+    for label, res in (("Matched traffic heard here", [{"name": "in-ind", "result": "matched", "count": 37}]),
+                       ("Carried or known, heard lately", [{"name": "in", "result": "carried", "count": 412}]),
+                       ("Known, quiet lately", [{"name": "in", "result": "carried", "count": 0}]),
+                       ("Not heard here yet", [{"name": "in-laf", "result": "noted", "count": 0}])):
+        add(f"{label}:")
+        r += block(region_names(t, res, WHO))
+        add("")
+    add("Longest (three 30-character names, 31-character sender), default cap:")
+    r += block(region_names(w3, [{"name": "r" * 29 + str(i), "result": "matched", "count": 99999} for i in range(3)],
+                            LONG_WHO))
+    add("")
+
+    add("## 7. One part again")
     add("")
     add("**Trigger:** `porchlight 2 of 3` (or `2/3`) from the person a multi-part answer was for, within an hour. "
         "One post: the part as it was, with `@[who]` when it fits.")
@@ -230,7 +257,7 @@ def render() -> str:
         r += block([f"@[{WHO}] {parts[1]}"])
     add("")
 
-    add("## 7. Announcements (off unless the owner turns them on)")
+    add("## 8. Announcements (off unless the owner turns them on)")
     add("")
     add("**Trigger:** none from people. With announcements on, a hashtag channel heard for the first time, or again "
         "after 7 quiet days, is announced once, after a random 10 to 90 second wait, and not at all if another porch "

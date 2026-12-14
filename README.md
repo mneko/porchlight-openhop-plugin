@@ -26,6 +26,7 @@ read.
 | `help` | What Porchlight is, how to ask, and how to add a channel name. |
 | `#name` (1 to 3 names) | Adds hashtag channel names. Every porch that has heard the channel says so; if none has, the nearest confirms the name was added. |
 | `porchlight regions` | Region scopes heard in the last 72 hours. |
+| `porchlight region <name>` (or `scope`) | Suggests a region scope's name: every porch tests it against the scoped traffic it heard and remembers it. |
 | `porchlight 2/3` (or `2 of 3`) | Resends a part of a longer answer that got lost. |
 
 Porchlight never answers someone who hasn't asked, and it only ever posts in `#porchlight`. It answers only people

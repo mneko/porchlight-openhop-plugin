@@ -1,6 +1,6 @@
 # Every message Porchlight sends (0.13.0)
 
-Generated from the plugin's own code by `tools/messages.py`; do not edit by hand. Porchlight posts only in `#porchlight`, through its own companion, and nowhere else. Three things can make it post: an answer to someone who asked in `#porchlight`, one part of an earlier answer that person asks for again, and (only if the owner turns them on) an announcement of a channel that just became active.
+Generated from the plugin's own code by `tools/messages.py`; do not edit by hand. Porchlight posts only in `#porchlight`, through its own companion, and nowhere else. Three things can make it post: an answer to someone who asked in `#porchlight`, one part of an earlier answer that person asks for again, and (only if the owner turns them on) an announcement of a channel that just became active. It listens at any distance (channels, names and region names people send in are recorded however far away they were heard) but answers only people within its hop limit.
 
 ## Limits that apply to every post
 
@@ -8,9 +8,9 @@ Generated from the plugin's own code by `tools/messages.py`; do not edit by hand
 | --- | --- | --- | --- |
 | Posts per hour, all kinds together | 30 | `max_posts_per_hour` | survives a restart |
 | Posts per answer | 3 | 1 to 4 | longer answers are cut at the end, least busy channels first |
-| Answer only people within | 4 hops | 0, 2, 4, 6 or 8 | farther or unknown: no answer |
+| Answer only people within | 4 hops | 0, 2, 4, 6 or 8 | farther or unknown: heard and recorded, no answer |
 | Same ask from the same person | once a minute | no | |
-| Names sent in by one person | 10 an hour | no | |
+| Names and region names sent in by one person | 10 an hour | no | |
 | Announcements | off | on/off; 1 to 4 an hour (2), 1 to 12 a day (6) | inside the 30 an hour |
 | Region scope | none (plain flood) | a region name | optional |
 | Retries | none | no | a post that fails is not sent again |
@@ -159,7 +159,43 @@ Porchlight: 3/3 #x01aaaaaaaaaaaaaaaaaaaaaaaaaaaa (99999 msgs here) …
 ```
 3 posts; text 83 B, 82 B, 70 B (limit 91 B); encrypted payload 99 B, 99 B, 83 B.
 
-## 6. One part again
+## 6. Region names sent in
+
+**Trigger:** `porchlight region <name>` or `porchlight scope <name>` (up to three names). Every porch that hears it, at any distance, tests the name against the scoped packets it kept and remembers it; only one within its hop limit answers. A porch that heard the region's traffic answers; if none did, the nearest confirms after 75 seconds. The plural (`porchlight regions`) asks for the list instead.
+
+Matched traffic heard here:
+```
+Porchlight: @[Visitor] Region in-ind learned: 37 scoped packets heard here
+```
+1 post; text 74 B (limit 91 B); encrypted payload 83 B.
+
+Carried or known, heard lately:
+```
+Porchlight: @[Visitor] Region in: 412 scoped packets heard here in 72h
+```
+1 post; text 70 B (limit 91 B); encrypted payload 83 B.
+
+Known, quiet lately:
+```
+Porchlight: @[Visitor] Region in known here, none heard in 72h
+```
+1 post; text 62 B (limit 91 B); encrypted payload 83 B.
+
+Not heard here yet:
+```
+Porchlight: @[Visitor] Region in-laf noted, none heard here yet
+```
+1 post; text 63 B (limit 91 B); encrypted payload 83 B.
+
+Longest (three 30-character names, 31-character sender), default cap:
+```
+Porchlight: @[NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN] 1/3 Region rrrrrrrrrrrrrrrrrrrrrrrrrrrrr0
+Porchlight: 2/3 learned: 99999 scoped packets heard here
+Porchlight: 3/3 Region rrrrrrrrrrrrrrrrrrrrrrrrrrrrr1 learned: 99999 scoped packets heard
+```
+3 posts; text 88 B, 56 B, 89 B (limit 91 B); encrypted payload 99 B, 67 B, 99 B.
+
+## 7. One part again
 
 **Trigger:** `porchlight 2 of 3` (or `2/3`) from the person a multi-part answer was for, within an hour. One post: the part as it was, with `@[who]` when it fits.
 
@@ -168,7 +204,7 @@ Porchlight: @[Visitor] 2/3 #wardriving (bots) | New in 3 days: #noise
 ```
 1 post; text 69 B (limit 91 B); encrypted payload 83 B.
 
-## 7. Announcements (off unless the owner turns them on)
+## 8. Announcements (off unless the owner turns them on)
 
 **Trigger:** none from people. With announcements on, a hashtag channel heard for the first time, or again after 7 quiet days, is announced once, after a random 10 to 90 second wait, and not at all if another porch announced it first. Nothing is announced in the first 30 minutes after install.
 

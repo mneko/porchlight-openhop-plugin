@@ -43,7 +43,8 @@ OTHER_ANNOUNCE_RE = re.compile(r"^(#[a-z0-9][a-z0-9_-]{0,40})\s*\(.*\)\s*$", re.
 OTHER_REPLY_RE = re.compile(r"^@\[(.+?)\]\s+(?:\d+/\d+ )?(?:Welcome|Busiest|No hashtag channel traffic|Top regions|No region-scoped)", re.I)
 # another porch's answer to names sent in: "#x added to / is already on Porchlight" (one name, every version) or
 # "Added to / Already on Porchlight Area: #a, #b" (several names, 0.13.0 on)
-OTHER_ADD_RE = re.compile(r"^@\[(.+?)\]\s+(?:\d+/\d+ )?(?:#\S+ (?:added to|is already on)|Added to|Already on) Porchlight", re.I)
+OTHER_ADD_RE = re.compile(r"^@\[(.+?)\]\s+(?:\d+/\d+ )?(?:(?:#\S+ (?:added to|is already on)|Added to|Already on) Porchlight"
+                          r"|Region [A-Za-z0-9_-]+(?: learned| noted| known|:))", re.I)  # and answers to regions sent in
 # A follow-up part ("2/3 ..."): only the first part of an answer carries @[who], so this is what the rest look like.
 PART_RE_OUT = re.compile(r"^\d{1,2}/\d{1,2} ")
 OTHER_HELP_RE = re.compile(r"^@\[(.+?)\]\s+(?:\d+/\d+ )?Porchlight shows", re.I)
@@ -101,6 +102,7 @@ class Speaker:
         self.adds: dict = {}         # visitor (lower) -> [times] of names sent in
         self.sent_parts: dict = {}   # visitor (lower) -> (t, [parts]) of the last multi-part answer
         self.regions_at = 0.0
+        self.regions = None          # the Regions the main loop keeps; set by main (people suggest region names)
         if first_run:
             self._save()
 
@@ -169,31 +171,35 @@ class Speaker:
         if sender.lower() == NODE_NAME.lower() or sender.lower() in {n.lower() for n in self.c("ignore_names", [])}:
             return  # other porches and bots don't knock
         hops = m.get("hops")  # 0 = heard straight from the sender, no repeater in between
-        if hops is None or hops > self.reply_hops():
-            # too far away, or a path openHop couldn't record: someone nearer (or a nearer porch) can answer
-            log.info("speaker: %s is %s hops away, past the %d-hop reply limit", sender[:40],
+        # Too far away, or a path openHop couldn't record: no answer (someone nearer, or a nearer porch, can answer).
+        # Names and regions sent in are still learned: the limit is on speaking, not on listening.
+        near = hops is not None and hops <= self.reply_hops()
+        if not near:
+            log.info("speaker: %s is %s hops away, past the %d-hop reply limit: listening only", sender[:40],
                      "an unknown number of" if hops is None else hops, self.reply_hops())
-            return
+        hops = hops or 0
         body = re.sub(r"^@\[porchlight\]\s*", "", text, flags=re.I)  # a reply to us ("@[Porchlight] porchlight") counts
         if self.looks_like_a_porch(body):
             return  # talking to someone else, or a porch under another name: porches never answer each other
         low = body.lower()
         if HELP_RE.match(low):
-            self._knock(sender, "help", hops)
+            if near:
+                self._knock(sender, "help", hops)
             return
         if KNOCK_RE.match(low):
-            self._knock(sender, "", hops)
+            if near:
+                self._knock(sender, "", hops)
             return
         knock = next((k for k in sorted(KNOCKS, key=len, reverse=True)
                       if low == k or low.startswith(k + " ") or re.match(re.escape(k) + r"[!?.]+$", low)), None)
         if knock:
-            self._knock(sender, body[len(knock):].strip(" !?."), hops)
+            self._knock(sender, body[len(knock):].strip(" !?."), hops, near)
             return
         names = [n for n in self.bare_names(body) if n != CHANNEL]
         if names:
-            self._names(sender, names, hops)
+            self._names(sender, names, hops, answer=near)
             return
-        if REGION_WORD_RE.search(body) and time.time() - self.regions_at >= 120:
+        if near and REGION_WORD_RE.search(body) and time.time() - self.regions_at >= 120:
             self.regions_at = time.time()
             self._spawn(self._answer, sender, hops, "regions")
 
@@ -227,9 +233,20 @@ class Speaker:
                     self.st["announced"][key] = max(self.st["announced"].get(key, 0), now)
                 self._save()
 
-    def _knock(self, sender: str, args: str, hops: int) -> None:
+    def _knock(self, sender: str, args: str, hops: int, near: bool = True) -> None:
+        """near: the sender is within the reply limit. Otherwise only names and regions sent in are learned."""
         who = sender.lower()
         words = args.split()
+        if words and words[0].lower().strip("!?.:") in ("region", "scope") and len(words) > 1:
+            # `porchlight region in-ind` (singular): someone suggests the name of a region scope used here.
+            # The plural (`porchlight regions ...`) asks for the list, so a stray word is never taken as a name.
+            self._suggest_regions(sender, words[1:4], hops, answer=near)
+            return
+        if not near:
+            if words and words[0].lower() in ADD_WORDS:
+                pass  # names sent in are learned below, without an answer
+            else:
+                return
         if PART_RE.fullmatch(args or "-"):
             i, n = map(int, PART_RE.fullmatch(args).groups())
             rec = self.sent_parts.get(who)
@@ -243,7 +260,7 @@ class Speaker:
                 if NAME_RE.fullmatch(n) and n not in names and n != CHANNEL:
                     names.append(n)
             if names:
-                self._names(sender, names[:3], hops)
+                self._names(sender, names[:3], hops, answer=near)
             return
         first = words[0].lower().strip("!?.") if words else ""
         kind = "regions" if first in REGION_WORDS else "help" if first == "help" else "knock"
@@ -252,7 +269,7 @@ class Speaker:
         self.knocked[(who, kind)] = time.time()
         self._spawn(self._answer, sender, hops, kind)
 
-    def _names(self, sender: str, names: list, hops: int) -> None:
+    def _names(self, sender: str, names: list, hops: int, answer: bool = True) -> None:
         who, now = sender.lower(), time.time()
         recent = [t for t in self.adds.get(who, []) if now - t < 3600]
         if len(recent) + len(names) > 10:
@@ -262,7 +279,42 @@ class Speaker:
         results = [self.store.submit(n, now) for n in names]  # every porch keeps the names; one answers
         self.store.dirty = True
         log.info("names sent in by %s: %s", sender[:40], ", ".join(f"{r['name']} {r['result']}" for r in results))
-        self._spawn(self._answer_names, sender, hops, names, results)
+        if answer:
+            self._spawn(self._answer_names, sender, hops, names, results)
+
+    def _suggest_regions(self, sender: str, words: list, hops: int, answer: bool = True) -> None:
+        """`porchlight region <name> [<name> ...]`: up to 3 region names. Every porch that hears it tests and remembers
+        them (regions.suggest); one answers, the same way as names sent in. Counts toward the same 10 an hour."""
+        regions = self.regions
+        if regions is None:
+            return
+        who, now = sender.lower(), time.time()
+        results = [x for x in (regions.suggest(w, now) for w in words[:3]) if x]
+        if not results:
+            return
+        recent = [t for t in self.adds.get(who, []) if now - t < 3600]
+        if len(recent) + len(results) > 10:
+            log.info("speaker: %s sent over 10 names this hour, not answering %s", sender, results)
+            return
+        self.adds[who] = recent + [now] * len(results)
+        log.info("regions suggested by %s: %s", sender[:40], ", ".join(f"{r['name']} {r['result']}" for r in results))
+        if answer:
+            self._spawn(self._answer_regions, sender, hops, results)
+
+    def _answer_regions(self, sender: str, hops: int, results: list) -> None:
+        """Porches that heard the region's traffic answer; if none did, the nearest confirms it was noted."""
+        heard_here = any(r.get("count") for r in results)
+        done = (lambda: False) if heard_here else (lambda: time.time() - self.replied_add.get(sender.lower(), 0) <= 120)
+        if not heard_here:
+            time.sleep(float(self.c("confirm_wait_s", 75)))
+        if not self._wait_turn(hops, done):
+            log.info("speaker: another porch answered %s's regions, staying quiet", sender)
+            return
+        segs = self.region_results_segments(results)
+        if segs and not done():
+            parts = self.pack(segs, self.porch.budget(f"@[{sender}] "), self.porch.budget(), sep="; ",
+                              most=self.n("max_parts_per_answer"))
+            self._send_parts(parts, sender, False)
 
     # ---- answering (own threads) ----
     def _wait_turn(self, hops: int, done) -> bool:
@@ -476,6 +528,23 @@ class Speaker:
 
     def welcome_hint(self) -> str:
         return str(self.c("welcome_hint", "Know another? Post #name here"))
+
+    def region_results_segments(self, results: list) -> list:
+        """'Region in-ind: 37 scoped packets heard here', '... noted, none heard here yet'. Each starts 'Region <name>'
+        so other porches recognise the answer (OTHER_ADD_RE)."""
+        hours = round(((self.view_fn() or {}).get("regions") or {}).get("window_days", 3) * 24)
+        out = []
+        for r in results:
+            n, res, c = r["name"], r["result"], r.get("count", 0)
+            if res == "matched":
+                out.append(f"Region {n} learned: {c} scoped packets heard here")
+            elif c:
+                out.append(f"Region {n}: {c} scoped packets heard here in {hours}h")
+            elif res == "noted":
+                out.append(f"Region {n} noted, none heard here yet")
+            else:  # carried by this repeater, or suggested here before, but quiet lately
+                out.append(f"Region {n} known here, none heard in {hours}h")
+        return out
 
     def results_segments(self, results: list) -> list:
         where = f"Porchlight {self.area}" if self.area else "Porchlight"

@@ -109,6 +109,7 @@ class Watcher:
         self.latest: dict | None = None  # the last runtime.json written; the speaker answers from it
         self.porch = Porch(data_dir)
         self.speaker = Speaker(data_dir, self.porch, self.store, lambda: self.latest)
+        self.speaker.regions = self.regions  # `porchlight region <name>`: people suggest region names
         self._lighting = False
         self.api_base = "http://127.0.0.1:8000"
         self.updater = Updater(data_dir)
