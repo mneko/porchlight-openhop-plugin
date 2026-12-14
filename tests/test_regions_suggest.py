@@ -182,3 +182,12 @@ def test_the_carried_regions_load_before_the_packet_log_is_read(tmp_path, monkey
     monkeypatch.setattr(w, "poll", lambda: order.append("poll"))
     w.poll_once()
     assert order == ["regions", "poll"]
+
+
+def test_help_tells_people_about_region_scopes(tmp_path):
+    s = speaker(tmp_path, regions_with(tmp_path))
+    hear(s, "Visitor", "help")
+    time.sleep(0.3)
+    text = " ".join(s.porch.said)
+    assert "porchlight regions" in text and "porchlight region <name>" in text
+    assert len(s.porch.said) <= 3

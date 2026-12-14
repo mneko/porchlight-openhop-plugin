@@ -85,18 +85,19 @@ Porchlight: @[Visitor] No hashtag channel traffic heard here in 7 days.
 **Trigger:** `help` (also `!help`, `/help`) or `porchlight help`.
 
 ```
-Porchlight: @[Visitor] 1/2 Porchlight shows busy channels near Springfield, IL.
-Porchlight: 2/2 Send porchlight or knock to list them. Post #name to add one
+Porchlight: @[Visitor] 1/3 Porchlight shows busy channels near Springfield, IL.
+Porchlight: 2/3 Send porchlight or knock to list them. Post #name to add one
+Porchlight: 3/3 Scopes: porchlight regions, or porchlight region <name> to add
 ```
-2 posts; text 79 B, 76 B (limit 91 B); encrypted payload 99 B, 99 B.
+3 posts; text 79 B, 76 B, 78 B (limit 91 B); encrypted payload 99 B, 99 B, 99 B.
 
 Longest:
 ```
 Porchlight: @[NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN] 1/3 Porchlight shows busy channels near
 Porchlight: 2/3 Rancho Santa Margarita, CA.
-Porchlight: 3/3 Send porchlight or knock to list them. Post #name to add one
+Porchlight: 3/3 Send porchlight or knock to list them. Post #name to add one …
 ```
-3 posts; text 86 B, 43 B, 76 B (limit 91 B); encrypted payload 99 B, 51 B, 99 B.
+3 posts; text 86 B, 43 B, 80 B (limit 91 B); encrypted payload 99 B, 51 B, 99 B.
 
 ## 4. Region scopes heard
 

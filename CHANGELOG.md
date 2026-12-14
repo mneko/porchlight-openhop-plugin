@@ -32,7 +32,8 @@ until their owner turns them on.
   used nearby. Every porch that hears it tests the name against the scoped packets it kept (a year, up to 500) and
   remembers it, matched or not, so `porchlight regions` shows that region by name from then on, including packets
   heard later. One porch answers (`Region in-ind learned: 37 scoped packets heard here`). Each mesh collects the scopes
-  really in use from its own people, with no central list, ready for when region scopes become common.
+  really in use from its own people, with no central list, ready for when region scopes become common. Help now ends
+  with `Scopes: porchlight regions, or porchlight region <name> to add`.
 - **Listening has no hop limit; answering does.** Channels, names and region names sent in are heard and recorded
   however far away they came from; only people within the owner's hop limit get an answer.
 - **Optional region scope.** Owners whose mesh uses region scopes can enter one on the porch page; every post then
