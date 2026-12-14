@@ -206,8 +206,9 @@ label.field select { font: inherit; padding: 8px; border-radius: 8px; }
       </label>
       <label class="field">Answer knocks from up to
         <select id="p-max-hops">
-          <option value="0">0 hops (direct only)</option><option value="2">2 hops</option>
-          <option value="4">4 hops (default)</option><option value="6">6 hops</option><option value="8">8 hops (most)</option>
+          <option value="0">0 hops: dim (only people heard directly)</option><option value="2">2 hops</option>
+          <option value="4">4 hops: seen (default)</option><option value="6">6 hops</option>
+          <option value="8">8 hops: full light (the most)</option>
         </select>
         <span class="hint">Porchlight is limited to 30 posts an hour and is meant for discovery and sharing. 4 hops is the default
         and 8 the most. How far a hop reaches differs from mesh to mesh.</span>
