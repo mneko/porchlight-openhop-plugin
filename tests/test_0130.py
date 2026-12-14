@@ -322,6 +322,7 @@ global.Option = function (text, value) { return { text, value: String(value) }; 
 field("p-area"); field("p-top-count");
 field("p-top-hours", [24, 48, 72, 168]); field("p-max-hops", [0, 2, 4, 6, 8]); field("p-max-parts", [1, 2, 3, 4]);
 field("p-ann-hour", [1, 2, 3, 4]); field("p-ann-day", [1, 2, 3, 4, 6, 8, 12]); field("p-announce"); field("p-scope");
+field("p-bots");
 const $ = (id) => els[id];
 BLOCK
 const cur = JSON.parse(process.argv[process.argv.length - 1]);
@@ -423,3 +424,23 @@ def test_a_channel_heard_here_is_confirmed_in_one_post(tmp_path):
                    s.porch.budget("@[Visitor] "), s.porch.budget(), sep="; ", most=3)
     assert parts == ["#tornadowatch added to Porchlight Springfield, IL, 23 msgs here"]
     assert sp.OTHER_ADD_RE.match("@[Visitor] " + parts[0])
+
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_bot_names_round_trip_through_the_form():
+    r = form({"ignore_names": ["Weather Bot", "EchoBot"]})
+    assert r["shown"]["p-bots"] == "Weather Bot, EchoBot"
+    assert r["saved"]["ignore_names"] == ["Weather Bot", "EchoBot"]
+    assert form({})["saved"]["ignore_names"] == []
+
+
+def test_bot_names_typed_on_the_page_are_cleaned():
+    page = (ROOT / "plugin" / "ui" / "index.html").read_text()
+    block = page[page.index("// <porch-form>"):page.index("// </porch-form>")]
+    js = FORM_HARNESS.replace("BLOCK", block).replace(
+        "fillPorchFields(cur);", "fillPorchFields(cur); els['p-bots'].value = ' Weather Bot ,, echobot, EchoBot, ' ;")
+    if not shutil.which("node"):
+        pytest.skip("node not installed")
+    out = json.loads(subprocess.run(["node", "-e", js, "--", "{}"], capture_output=True, text=True, check=True).stdout)
+    assert out["saved"]["ignore_names"] == ["Weather Bot", "EchoBot"]  # trimmed, no blanks, one per name (any case)

@@ -14,6 +14,10 @@ until their owner turns them on.
   count toward a channel's number, but they still decided which channels showed "100+" and ranked first. A channel
   of mostly bot posts could push a busy people channel off the list. Now "100+" means 100 people's posts inside the
   window, and every other channel is ranked by people's posts only.
+- **Bot names on the porch page.** Owners list the senders that are bots (`ignore_names`, which until now could only
+  be edited in openHop's raw plugin settings); their posts don't count toward the busiest list and they get no answer.
+  The page now says plainly that bots are known by name only, and asks for help with better bot detection on
+  [GitHub](https://github.com/mutiny19/porchlight-openhop-plugin/issues).
 - **Answers stay near: 4 hops by default.** Porchlight answers knocks and names only from people within 4 repeater
   hops by default. Owners can choose 0, 2, 4, 6 or 8 (the most) on the porch page; 0 = only people
   heard directly. A knock whose path openHop

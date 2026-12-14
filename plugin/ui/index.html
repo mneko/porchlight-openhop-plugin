@@ -217,7 +217,16 @@ label.field select { font: inherit; padding: 8px; border-radius: 8px; }
           <option value="24">The last day</option><option value="48">2 days</option>
           <option value="72">3 days</option><option value="168">A week</option>
         </select>
-        <p class="hint" id="h-p-top-hours" hidden>Busiest = most messages from people in this window; posts by bots and porches don't count.</p>
+        <p class="hint" id="h-p-top-hours" hidden>Busiest = most posts from people in this window. Posts by porches, and by the bot names listed below, don't count.</p>
+      </div>
+      <div class="setting">
+        <span class="name"><label for="p-bots">Bot names</label><button type="button" class="info" aria-expanded="false" aria-controls="h-p-bots" aria-label="About bot names">i</button></span>
+        <input id="p-bots" spellcheck="false" autocomplete="off" placeholder="None">
+        <p class="hint" id="h-p-bots" hidden>Senders whose posts don't count toward the busiest list, and who never get an answer.
+        Exact names as they appear on the mesh, separated by commas, like <code>Weather Bot, EchoBot</code>. Bots are known
+        by name only: a bot nobody lists counts as a person. Porches are always left out. Better bot detection is wanted:
+        ideas and help are welcome on <a href="https://github.com/mutiny19/porchlight-openhop-plugin/issues" target="_blank"
+        rel="noopener">GitHub</a>.</p>
       </div>
       <div class="setting">
         <span class="name"><label for="p-max-hops">Porch light brightness</label><button type="button" class="info" aria-expanded="false" aria-controls="h-p-max-hops" aria-label="About porch light brightness">i</button></span>
@@ -758,13 +767,17 @@ label.field select { font: inherit; padding: 8px; border-radius: 8px; }
   let pendingRequest = null;
   // <porch-form>
   const clamp = (v, lo, hi, d) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
+  // "Weather Bot, EchoBot" -> ["Weather Bot", "EchoBot"]: names as they appear on the mesh, no duplicates, at most 50
+  const botNames = (text) => [...new Map(String(text || "").split(",").map((n) => n.trim()).filter(Boolean)
+    .map((n) => [n.toLowerCase(), n.slice(0, 40)])).values()].slice(0, 50);
   function porchFields() {
     return { area: $("p-area").value.trim(),
       top_count: clamp($("p-top-count").value, 3, 10, 4), top_hours: clamp($("p-top-hours").value, 6, 168, 168),
       max_reply_hops: Math.floor(clamp($("p-max-hops").value, 0, 8, 4) / 2) * 2,
       max_parts_per_answer: clamp($("p-max-parts").value, 1, 4, 3),
       announce_per_hour: clamp($("p-ann-hour").value, 1, 4, 2), announce_per_day: clamp($("p-ann-day").value, 1, 12, 6),
-      region_scope: $("p-scope").value.trim().replace(/^#/, ""), announce: $("p-announce").checked, answers_saved: true };
+      region_scope: $("p-scope").value.trim().replace(/^#/, ""),
+      ignore_names: botNames($("p-bots").value), announce: $("p-announce").checked, answers_saved: true };
   }
   function fillPorchFields(cur) {
     $("p-area").value = cur.area || "";
@@ -778,6 +791,7 @@ label.field select { font: inherit; padding: 8px; border-radius: 8px; }
     if (![...$("p-ann-day").options].some((o) => o.value === day)) $("p-ann-day").append(new Option(`${day}/day`, day));
     $("p-ann-day").value = day;
     $("p-scope").value = cur.region_scope || "";
+    $("p-bots").value = (Array.isArray(cur.ignore_names) ? cur.ignore_names : []).join(", ");
     $("p-max-parts").value = String(clamp(cur.max_parts_per_answer, 1, 4, 3));
     $("p-announce").checked = cur.announce === true;  // off by default (catalogue policy)
   }

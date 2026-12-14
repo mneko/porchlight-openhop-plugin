@@ -53,8 +53,11 @@ channel whose last 100 messages are all people's posts inside the window shows a
 (several of them: most people first). Posts by bots (`ignore_names`) and porches count neither toward the number nor
 toward the 100+, and automated channels (`auto_channels`) are added after the list, marked "(bots)". The owner picks how many to list
 (3 to 10) and the window on the porch page; a porch that has heard fewer channels lists what it has.
-Bots are recognised by name only: other porches, the owner's `ignore_names` list, and channels in `auto_channels`. A bot
-under a name nobody listed counts as a person.
+Bots are recognised by name only: other porches, the owner's bot names (`ignore_names`, the Bot names row on the porch
+page), and channels in `auto_channels`. A bot under a name nobody listed counts as a person.
+**Help wanted:** telling bots from people more reliably (repeated text, fixed timing, echo and ping replies) would
+help Porchlight and many other mesh tools. Ideas and contributions are welcome in
+[the issues](https://github.com/mutiny19/porchlight-openhop-plugin/issues).
 
 ## Several porches
 
