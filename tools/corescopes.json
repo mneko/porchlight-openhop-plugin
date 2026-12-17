@@ -68,6 +68,10 @@
     {
       "name": "West Coast",
       "url": "https://analyzer.wcmesh.com"
+    },
+    {
+      "name": "Southern WI",
+      "url": "https://map.rflab.io"
     }
   ]
 }
